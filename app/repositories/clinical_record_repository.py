@@ -40,6 +40,14 @@ class ClinicalRecordRepository:
         )
         return self.db.scalars(statement).unique().one_or_none()
 
+    def patient_has_entries(self, patient_id: int) -> bool:
+        statement = text(
+            "SELECT 1 FROM clinical_entries AS entry "
+            "JOIN clinical_records AS record ON entry.id_clinics = record.id_clinic "
+            "WHERE record.id_patients = :patient_id LIMIT 1"
+        )
+        return self.db.scalar(statement, {"patient_id": patient_id}) is not None
+
     def get_patient(self, patient_id: int) -> Patient | None:
         return self.db.get(Patient, patient_id)
 
@@ -151,15 +159,33 @@ class ClinicalRecordRepository:
             ),
             {"ids": entry_ids},
         ).mappings()
-        return {row["id_entries"]: dict(row) for row in rows}
+        result = {row["id_entries"]: dict(row) for row in rows}
+        appointment_rows = self.db.execute(
+            text(
+                "SELECT id_entries, id_appointments AS id_appointment, id_tipo_appointment "
+                "FROM clinical_entries WHERE id_entries = ANY(:ids)"
+            ),
+            {"ids": entry_ids},
+        ).mappings()
+        for row in appointment_rows:
+            entry_data = result.get(row["id_entries"])
+            if entry_data is not None:
+                entry_data.update({
+                    "id_appointment": row["id_appointment"],
+                    "id_tipo_appointment": row["id_tipo_appointment"],
+                })
+        return result
 
     def get_entry(self, entry_id: int) -> ClinicalEntry | None:
         return self.db.get(ClinicalEntry, entry_id)
 
     def appointment_specialty(self, appointment_id: int, doctor_id: int) -> dict | None:
         row = self.db.execute(text(
-            "SELECT id_patients, id_espect, nom_estado FROM public.v_appointments "
-            "WHERE id_appointments = :appointment AND id_doctors = :doctor"
+            "SELECT a.id_patients, d.id_espect, a.tipo_appointment AS id_tipo_appointment, "
+            "st.nom_estado FROM public.appointments a "
+            "JOIN public.doctors d ON d.id_doctors = a.id_doctors "
+            "JOIN public.estados st ON st.id_estado = a.id_estado "
+            "WHERE a.id_appointments = :appointment AND a.id_doctors = :doctor"
         ), {"appointment": appointment_id, "doctor": doctor_id}).mappings().one_or_none()
         return dict(row) if row is not None else None
 
@@ -245,7 +271,16 @@ class ClinicalRecordRepository:
                 "user_id": user_id,
             })
 
-    def insert_entry(self, record_id: int, doctor_id: int, rectifies: int | None, data: dict, user_id: int) -> int:
+    def insert_entry(
+        self,
+        record_id: int,
+        doctor_id: int,
+        rectifies: int | None,
+        data: dict,
+        user_id: int,
+        appointment_id: int | None = None,
+        appointment_type_id: int | None = None,
+    ) -> int:
         measures = [
             m for m in data.get("medidas") or []
             if m.get("derecho") or m.get("izquierdo") or m.get("detalle")
@@ -255,7 +290,8 @@ class ClinicalRecordRepository:
             text(
                 "CALL sp_insertar_clinical_entry(NULL::bigint, :record, :doctor, :motivo, :examen, "
                 ":diag, :plan, :formulacion, :notas, :usuario, NULL::inet, :peso, :talle, "
-                ":detalle_id, :derecho, :izquierdo, :rectifica, NULL::text, NULL::text, :detalle)"
+                ":detalle_id, :derecho, :izquierdo, :rectifica, NULL::text, NULL::text, :detalle, "
+                ":appointment, :appointment_type)"
             ),
             {
                 "record": record_id,
@@ -274,6 +310,8 @@ class ClinicalRecordRepository:
                 "izquierdo": first.get("izquierdo") if first else None,
                 "detalle": first.get("detalle") if first else None,
                 "rectifica": rectifies,
+                "appointment": appointment_id,
+                "appointment_type": appointment_type_id,
             },
         ).scalar_one()
         for extra in measures[1:]:
@@ -292,8 +330,24 @@ class ClinicalRecordRepository:
             )
         return entry_id
 
-    def list_measure_types(self, specialty_id: int | None = None) -> list[dict]:
-        specialty_filter = "WHERE g.id_espect = :specialty_id " if specialty_id is not None else ""
+    def list_measure_types(
+        self,
+        specialty_id: int | None = None,
+        appointment_type_id: int | None = None,
+    ) -> list[dict]:
+        filters = []
+        params = {}
+        if specialty_id is not None:
+            filters.append("g.id_espect = :specialty_id")
+            params["specialty_id"] = specialty_id
+        if appointment_type_id is not None:
+            filters.append(
+                "EXISTS (SELECT 1 FROM cli_hc_appointment hca "
+                "WHERE hca.id_hc_detalle = d.id_hc_detalle "
+                "AND hca.id_tipo_appointment = :appointment_type_id)"
+            )
+            params["appointment_type_id"] = appointment_type_id
+        where_clause = f"WHERE {' AND '.join(filters)} " if filters else ""
         return [
             dict(row)
             for row in self.db.execute(
@@ -301,10 +355,10 @@ class ClinicalRecordRepository:
                     "SELECT d.id_hc_detalle, d.id_hc_general, trim(d.det_hc_general) AS detalle, "
                     "trim(g.det_hcgeneral) AS general FROM cli_hc_detalle d "
                     "JOIN cli_hc_general g ON g.id_hcgeneral = d.id_hc_general "
-                    f"{specialty_filter}"
+                    f"{where_clause}"
                     "ORDER BY g.det_hcgeneral, d.det_hc_general"
                 ),
-                {"specialty_id": specialty_id},
+                params,
             ).mappings()
         ]
 

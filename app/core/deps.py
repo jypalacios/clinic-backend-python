@@ -57,6 +57,13 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if payload.get("auth_version", 0) != user.auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="La sesión ya no es válida",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
 
 

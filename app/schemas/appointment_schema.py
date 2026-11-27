@@ -20,6 +20,7 @@ class AppointmentCreate(AppointmentTimeMixin):
     tipo_appointment: int = Field(gt=0)
     fecha_hora: datetime
     estado: Literal["PROGRAMADA"] = "PROGRAMADA"
+    first_time: bool = False
 
 
 class AppointmentUpdate(AppointmentTimeMixin):
@@ -63,6 +64,7 @@ class AppointmentOut(BaseModel):
     fec_dilatacion: datetime | None = None
     fec_finaliza: datetime | None = None
     prioridad: bool | None = None
+    first_time: bool | None = None
     fec_creacion: datetime
 
     class Config:

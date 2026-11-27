@@ -32,6 +32,9 @@ class ClinicalRecordService:
         )
         return [self._serialize_record(record, include_entries=is_doctor) for record in records]
 
+    def patient_has_entries(self, patient_id: int) -> bool:
+        return self.repo.patient_has_entries(patient_id)
+
     def create_record(self, data: ClinicalRecordCreate, user: User) -> dict[str, Any]:
         doctor = self._current_doctor(user)
         patient = self.repo.get_patient(data.id_patients)
@@ -51,8 +54,10 @@ class ClinicalRecordService:
                 raise ValueError("El paciente ya tiene una historia clínica")
             raise ValueError("La historia está archivada; solicite al administrador que la restaure")
 
-        self._validate_measures(data, doctor)
-        antecedents = self._validate_antecedents(data, doctor, data.id_patients)
+        appointment = self._validate_entry_appointment(data, doctor, data.id_patients)
+        appointment_type_id = (appointment["id_tipo_appointment"] or 0) if appointment else None
+        self._validate_measures(data, doctor, appointment_type_id)
+        antecedents = self._validate_antecedents(data, doctor, appointment)
         revision_systems = self._validate_revision_systems(data)
         record = ClinicalRecord(id_patients=data.id_patients, id_doctors=doctor.id_doctors)
         try:
@@ -64,6 +69,8 @@ class ClinicalRecordService:
                 None,
                 data.model_dump(exclude={"id_patients", "id_cups", "id_diags"}),
                 user.id,
+                data.id_appointment,
+                appointment["id_tipo_appointment"] if appointment else None,
             )
             self._assign_diagnoses(data.id_diags, entry_id_new, user.id)
             self.repo.assign_antecedents(entry_id_new, antecedents, user.id)
@@ -90,13 +97,25 @@ class ClinicalRecordService:
         doctor = self._current_doctor(user)
         record = self.repo.get_record(record_id)
         self._ensure_owned_active_record(record, doctor)
+        original = None
         if entry_id is not None:
             original = self.repo.get_entry(entry_id)
             if not original or original.id_clinics != record_id:
                 raise ValueError("La nota que intenta rectificar no pertenece a esta historia")
 
-        self._validate_measures(data, doctor)
-        antecedents = self._validate_antecedents(data, doctor, record.id_patients)
+        appointment_id = data.id_appointment
+        if appointment_id is None and entry_id is not None and original.id_appointments is not None:
+            appointment_id = original.id_appointments
+        appointment = self._validate_entry_appointment(
+            data,
+            doctor,
+            record.id_patients,
+            appointment_id=appointment_id,
+            allow_inactive=bool(original and appointment_id == original.id_appointments),
+        )
+        appointment_type_id = (appointment["id_tipo_appointment"] or 0) if appointment else None
+        self._validate_measures(data, doctor, appointment_type_id)
+        antecedents = self._validate_antecedents(data, doctor, appointment)
         revision_systems = self._validate_revision_systems(data)
         try:
             new_entry_id = self.repo.insert_entry(
@@ -105,6 +124,8 @@ class ClinicalRecordService:
                 entry_id,
                 data.model_dump(exclude={"id_cups", "id_diags"}),
                 user.id,
+                appointment_id,
+                appointment["id_tipo_appointment"] if appointment else None,
             )
             self._assign_diagnoses(data.id_diags, new_entry_id, user.id)
             self.repo.assign_antecedents(new_entry_id, antecedents, user.id)
@@ -164,18 +185,13 @@ class ClinicalRecordService:
         return self.repo.list_antecedent_types(appointment["id_espect"])
 
     def _validate_antecedents(
-        self, data: ClinicalEntryCreate, doctor: Doctor, patient_id: int
+        self, data: ClinicalEntryCreate, doctor: Doctor, appointment: dict | None
     ) -> list[dict[str, Any]]:
         if not data.antecedentes:
             return []
-        if data.id_appointment is None:
+        if appointment is None:
             raise ValueError("Seleccione la cita para registrar antecedentes")
-        appointment = self.repo.appointment_specialty(data.id_appointment, doctor.id_doctors)
-        if (
-            appointment is None
-            or appointment["id_patients"] != patient_id
-            or appointment["nom_estado"] not in {"PROGRAMADA", "CONFIRMADA", "EN SALA DE ESPERA"}
-        ):
+        if appointment["nom_estado"] not in {"PROGRAMADA", "CONFIRMADA", "EN SALA DE ESPERA"}:
             raise ValueError("La cita no corresponde al paciente o no está programada")
         catalog = {item["id_sub_antecedente"]: item for item in self.repo.list_antecedent_types(appointment["id_espect"])}
         ids = [item.id_sub_antecedente for item in data.antecedentes]
@@ -210,19 +226,56 @@ class ClinicalRecordService:
         name = "".join(char for char in normalize("NFD", specialty_name.strip().casefold()) if not combining(char))
         return "detalle" if name in {"neurologia", "neurologo", "neurologa"} else "ojos"
 
-    def measure_config(self, user: User) -> dict[str, Any]:
+    def measure_config(self, user: User, appointment_id: int | None = None) -> dict[str, Any]:
         doctor = self._current_doctor(user)
+        appointment_type_id = None
+        if appointment_id is not None:
+            appointment = self.repo.appointment_specialty(appointment_id, doctor.id_doctors)
+            if appointment is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cita no disponible")
+            appointment_type_id = appointment["id_tipo_appointment"] or 0
         return {
             "mode": self._measure_mode(doctor.specialty.nom_espect),
-            "types": self.repo.list_measure_types(doctor.id_espect),
+            "types": self.repo.list_measure_types(doctor.id_espect, appointment_type_id),
         }
 
-    def _validate_measures(self, data: ClinicalEntryCreate, doctor: Doctor) -> None:
+    def _validate_entry_appointment(
+        self,
+        data: ClinicalEntryCreate,
+        doctor: Doctor,
+        patient_id: int,
+        appointment_id: int | None = None,
+        allow_inactive: bool = False,
+    ) -> dict | None:
+        selected_appointment_id = appointment_id if appointment_id is not None else data.id_appointment
+        if selected_appointment_id is None:
+            return None
+        appointment = self.repo.appointment_specialty(selected_appointment_id, doctor.id_doctors)
+        if (
+            appointment is None
+            or appointment["id_patients"] != patient_id
+            or (
+                not allow_inactive
+                and appointment["nom_estado"] in {"CANCELADA", "NO_ASISTIO"}
+            )
+        ):
+            raise ValueError("La cita no corresponde al paciente o no está disponible")
+        return appointment
+
+    def _validate_measures(
+        self,
+        data: ClinicalEntryCreate,
+        doctor: Doctor,
+        appointment_type_id: int | None = None,
+    ) -> None:
         if not data.medidas:
             return
-        valid = {item["id_hc_detalle"] for item in self.repo.list_measure_types(doctor.id_espect)}
+        valid = {
+            item["id_hc_detalle"]
+            for item in self.repo.list_measure_types(doctor.id_espect, appointment_type_id)
+        }
         if any(measure.id_hc_detalle not in valid for measure in data.medidas):
-            raise ValueError("Una o más medidas no corresponden a la especialidad del médico")
+            raise ValueError("Una o más medidas no corresponden a la especialidad o al tipo de cita")
         if self._measure_mode(doctor.specialty.nom_espect) == "detalle" and any(
             measure.derecho or measure.izquierdo for measure in data.medidas
         ):

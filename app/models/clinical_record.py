@@ -36,6 +36,8 @@ class ClinicalEntry(Base):
     id_entries: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     id_clinics: Mapped[int] = mapped_column(ForeignKey("clinical_records.id_clinic"), nullable=False)
     id_doctors: Mapped[int] = mapped_column(ForeignKey("doctors.id_doctors"), nullable=False)
+    id_appointments: Mapped[int | None] = mapped_column(Integer)
+    id_tipo_appointment: Mapped[int | None] = mapped_column(Integer)
     id_entries_rectifica: Mapped[int | None] = mapped_column(
         ForeignKey("clinical_entries.id_entries"), nullable=True
     )

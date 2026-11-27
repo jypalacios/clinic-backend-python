@@ -33,6 +33,7 @@ class Appointment(Base):
     fec_dilatacion: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fec_finaliza: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     prioridad: Mapped[bool | None] = mapped_column(Boolean)
+    first_time: Mapped[bool | None] = mapped_column(Boolean)
     patient: Mapped["Patient"] = relationship(back_populates="appointments")
     doctor: Mapped["Doctor"] = relationship(back_populates="appointments")
     state: Mapped[State] = relationship(lazy="joined")
