@@ -59,7 +59,7 @@ class UserService:
         return self.repo.get_by_id(user_id)
 
     def update_user(self, user_id: int, data: UserUpdate, updated_by: int) -> User:
-        user = self.repo.get_by_id(user_id)
+        user = self.repo.get_by_id_for_update(user_id)
         if not user:
             raise ValueError("Usuario no encontrado")
 
@@ -74,6 +74,11 @@ class UserService:
         if data.id_role is not None and not self.repo.db.get(Role, data.id_role):
             raise ValueError("El rol seleccionado no existe")
 
+        if data.email and data.email.lower() != user.email.lower():
+            user.recovery_password = None
+            user.recovery_expires_at = None
+            user.recovery_attempts = 0
+
         for field, value in data.model_dump(exclude_unset=True).items():
             if value is not None:
                 setattr(user, field, value)
@@ -83,10 +88,14 @@ class UserService:
         return self.repo.update(user)
 
     def update_password(self, user_id: int, data: PasswordUpdate, updated_by: int) -> None:
-        user = self.repo.get_by_id(user_id)
+        user = self.repo.get_by_id_for_update(user_id)
         if not user:
             raise ValueError("Usuario no encontrado")
         user.password = get_password_hash(data.password)
+        user.auth_version += 1
+        user.recovery_password = None
+        user.recovery_expires_at = None
+        user.recovery_attempts = 0
         user.usu_actualizacion = updated_by
         user.fec_actualizacion = datetime.now(timezone.utc)
         self.repo.update(user)

@@ -11,11 +11,17 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> User | None:
         return self.db.query(User).filter(User.id == user_id).first()
 
+    def get_by_id_for_update(self, user_id: int) -> User | None:
+        return self.db.query(User).filter(User.id == user_id).with_for_update().first()
+
     def get_by_email(self, email: str) -> User | None:
         return self.db.query(User).filter(func.lower(User.email) == email.lower()).first()
 
     def get_by_usuario(self, usuario: str) -> User | None:
         return self.db.query(User).filter(func.lower(User.usuario) == usuario.lower()).first()
+
+    def get_by_usuario_for_update(self, usuario: str) -> User | None:
+        return self.db.query(User).filter(func.lower(User.usuario) == usuario.lower()).with_for_update().first()
 
     def get_by_cedula(self, cedula: str) -> User | None:
         return self.db.query(User).filter(User.cedula == cedula).first()

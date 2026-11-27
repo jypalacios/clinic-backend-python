@@ -20,13 +20,17 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         with Session(engine) as db:
             db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, id_espect integer)"))
             db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text)"))
+            db.execute(text("CREATE TABLE cli_hc_appointment (id_hc_detalle integer, id_tipo_appointment integer)"))
             db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10), (2, 'Otro', 20)"))
             db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A'), (22, 2, 'Detalle B')"))
+            db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (22, 4)"))
             repo = ClinicalRecordRepository(db)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10)], [11])
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(20)], [22])
             self.assertEqual(repo.list_measure_types(30), [])
             self.assertEqual(len(repo.list_measure_types()), 2)
+            self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 3)], [11])
+            self.assertEqual(repo.list_measure_types(10, 4), [])
         engine.dispose()
 
     def test_endpoint_uses_authenticated_doctor_specialty(self):
@@ -87,6 +91,13 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                 "(2, 2, 3, NULL, '2026-01-02', 'Sin medidas', NULL, NULL, NULL, NULL, NULL, "
                 "NULL, NULL, 'Médico', 'Especialidad ', NULL, NULL)"
             ))
+            db.execute(text(
+                "CREATE TABLE clinical_entries (id_entries integer, id_appointments integer, "
+                "id_tipo_appointment integer)"
+            ))
+            db.execute(text(
+                "INSERT INTO clinical_entries VALUES (1, 7, 3), (2, NULL, NULL)"
+            ))
 
             def execute_sqlite(statement, params):
                 query = str(statement).replace("id_entries = ANY(:ids)", "id_entries IN (1, 2)")
@@ -98,6 +109,8 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             result = ClinicalRecordRepository(adapter).entries_by_id([1, 2])
             self.assertEqual(len(result), 2)
             self.assertEqual(result[1]["diagnostico"], "Texto libre")
+            self.assertEqual(result[1]["id_appointment"], 7)
+            self.assertEqual(result[1]["id_tipo_appointment"], 3)
             self.assertEqual(result[2]["motivo_consulta"], "Sin medidas")
             self.assertEqual(result[2]["nom_espect"], "Especialidad")
         engine.dispose()
@@ -107,6 +120,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         service.repo = Mock()
         entry_data = {
             "id_entries": 1, "id_clinics": 2, "id_doctors": 3, "id_entries_rectifica": None,
+            "id_appointment": 7, "id_tipo_appointment": 3,
             "fec_entrada": datetime(2026, 1, 1), "motivo_consulta": "Consulta",
             "examen_fisico": None, "diagnostico": "Texto libre", "plan": None, "formulacion": None,
             "notas": None, "peso": None, "talle": None, "medico": "Médico", "nom_espect": "Visual",
@@ -139,7 +153,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         service.repo.get_patient.return_value = SimpleNamespace(activo=True)
         service.repo.doctor_has_patient_appointment.return_value = True
         service.db.scalars.return_value.one_or_none.return_value = None
-        service.repo.get_record.return_value = SimpleNamespace(activo=True, id_doctors=2)
+        service.repo.get_record.return_value = SimpleNamespace(activo=True, id_doctors=2, id_patients=3)
         service.repo.list_measure_types.return_value = [{"id_hc_detalle": 11}]
         user = SimpleNamespace(id=1)
         values = {"motivo_consulta": "Consulta", "medidas": [{"id_hc_detalle": 22, "derecho": "1"}]}
@@ -148,7 +162,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "especialidad"):
             service.append_entry(1, ClinicalEntryCreate(**values), None, user)
         service.repo.insert_entry.assert_not_called()
-        service.repo.list_measure_types.assert_called_with(10)
+        service.repo.list_measure_types.assert_called_with(10, None)
 
     def test_accepts_matching_and_empty_measures(self):
         service = ClinicalRecordService(Mock())
@@ -161,7 +175,38 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             ClinicalEntryCreate(motivo_consulta="Consulta", medidas=[{"id_hc_detalle": 11, "izquierdo": "2"}]),
             doctor,
         )
-        service.repo.list_measure_types.assert_called_once_with(10)
+        service.repo.list_measure_types.assert_called_once_with(10, None)
+
+    def test_measure_validation_uses_the_selected_appointment_type(self):
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.list_measure_types.return_value = [{"id_hc_detalle": 22}]
+        doctor = SimpleNamespace(id_espect=10, specialty=SimpleNamespace(nom_espect="Oftalmología"))
+        service._validate_measures(
+            ClinicalEntryCreate(motivo_consulta="Consulta", medidas=[{"id_hc_detalle": 22, "derecho": "1"}]),
+            doctor,
+            appointment_type_id=4,
+        )
+        service.repo.list_measure_types.assert_called_once_with(10, 4)
+
+    def test_measure_config_uses_the_owned_appointments_type(self):
+        user = SimpleNamespace(id=1)
+        doctor = SimpleNamespace(
+            id_doctors=2,
+            id_espect=10,
+            specialty=SimpleNamespace(nom_espect="Oftalmología"),
+        )
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.get_doctor_for_user.return_value = doctor
+        service.repo.appointment_specialty.return_value = {"id_tipo_appointment": 4}
+        service.repo.list_measure_types.return_value = [{"id_hc_detalle": 22}]
+
+        config = service.measure_config(user, appointment_id=7)
+
+        self.assertEqual(config["types"], [{"id_hc_detalle": 22}])
+        service.repo.appointment_specialty.assert_called_once_with(7, 2)
+        service.repo.list_measure_types.assert_called_once_with(10, 4)
 
     def test_neurology_config_and_validation(self):
         user = SimpleNamespace(id=1)
@@ -172,8 +217,8 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         service.repo.list_measure_types.return_value = [{"id_hc_detalle": 11}]
         self.assertEqual(service.measure_config(user)["mode"], "detalle")
         with patch("app.api.v1.clinical_records.ClinicalRecordService") as service_class:
-            get_measure_config(Mock(), user)
-            service_class.return_value.measure_config.assert_called_once_with(user)
+            get_measure_config(Mock(), user, None)
+            service_class.return_value.measure_config.assert_called_once_with(user, None)
         service._validate_measures(
             ClinicalEntryCreate(motivo_consulta="Consulta", medidas=[{"id_hc_detalle": 11, "detalle": "Hallazgo"}]),
             doctor,
@@ -200,7 +245,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         self.assertEqual(repo.insert_entry(2, 3, 5, data, 4), 19)
         self.assertEqual(db.execute.call_count, 2)
         statement, first = db.execute.call_args_list[0].args
-        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle)", str(statement))
+        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle, :appointment, :appointment_type)", str(statement))
         self.assertEqual((first["detalle_id"], first["detalle"], first["derecho"], first["izquierdo"]),
                          (1, "Primer hallazgo", None, None))
         self.assertEqual(first["rectifica"], 5)
@@ -219,6 +264,22 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         )
         params = db.execute.call_args.args[1]
         self.assertEqual((params["detalle_id"], params["derecho"], params["detalle"]), (11, "20/20", None))
+
+    def test_insert_persists_appointment_and_type_on_the_entry(self):
+        db = Mock()
+        db.execute.return_value.scalar_one.return_value = 19
+        for appointment, appointment_type in ((7, 3), (None, None)):
+            with self.subTest(appointment=appointment):
+                db.reset_mock()
+                ClinicalRecordRepository(db).insert_entry(
+                    2, 3, None, {"motivo_consulta": "Consulta", "medidas": []},
+                    4, appointment, appointment_type,
+                )
+                db.execute.assert_called_once()
+                statement, params = db.execute.call_args.args
+                self.assertIn(":detalle, :appointment, :appointment_type)", str(statement))
+                self.assertEqual(params["appointment"], appointment)
+                self.assertEqual(params["appointment_type"], appointment_type)
 
 
 if __name__ == "__main__":

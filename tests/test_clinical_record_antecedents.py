@@ -19,7 +19,7 @@ class ClinicalRecordAntecedentTests(unittest.TestCase):
         self.service.repo = Mock()
         self.service.repo.get_doctor_for_user.return_value = self.doctor
         self.service.repo.appointment_specialty.return_value = {
-            "id_patients": 3, "id_espect": 10, "nom_estado": "PROGRAMADA",
+            "id_patients": 3, "id_espect": 10, "id_tipo_appointment": 3, "nom_estado": "PROGRAMADA",
         }
         self.service.repo.list_antecedent_types.return_value = [
             {"id_sub_antecedente": 4, "id_cli_antecedente": 5,
@@ -47,10 +47,13 @@ class ClinicalRecordAntecedentTests(unittest.TestCase):
         ):
             self.service.repo.appointment_specialty.return_value = appointment
             with self.subTest(appointment=appointment), self.assertRaises(ValueError):
-                self.service._validate_antecedents(self.data, self.doctor, 3)
-        self.service.repo.appointment_specialty.return_value = {
-            "id_patients": 3, "id_espect": 10, "nom_estado": "PROGRAMADA",
+                validated = self.service._validate_entry_appointment(self.data, self.doctor, 3)
+                self.service._validate_antecedents(self.data, self.doctor, validated)
+        valid_appointment = {
+            "id_patients": 3, "id_espect": 10, "id_tipo_appointment": 3, "nom_estado": "PROGRAMADA",
         }
+        self.service.repo.appointment_specialty.return_value = valid_appointment
+        validated = self.service._validate_entry_appointment(self.data, self.doctor, 3)
         for items in (
             [{"id_sub_antecedente": 99}],
             [{"id_sub_antecedente": 4}, {"id_sub_antecedente": 4}],
@@ -58,12 +61,12 @@ class ClinicalRecordAntecedentTests(unittest.TestCase):
             with self.subTest(items=items), self.assertRaises(ValueError):
                 self.service._validate_antecedents(
                     ClinicalEntryCreate(motivo_consulta="Consulta", id_appointment=7, antecedentes=items),
-                    self.doctor, 3,
+                    self.doctor, validated,
                 )
         with self.assertRaises(ValueError):
             self.service._validate_antecedents(
                 ClinicalEntryCreate(motivo_consulta="Consulta", antecedentes=[{"id_sub_antecedente": 4}]),
-                self.doctor, 3,
+                self.doctor, None,
             )
 
     def test_create_and_correction_attach_new_values_to_new_entry(self):
@@ -81,10 +84,12 @@ class ClinicalRecordAntecedentTests(unittest.TestCase):
             self.service.create_record(ClinicalRecordCreate(id_patients=3, **self.data.model_dump()), self.user)
         self.assertEqual(repo.assign_antecedents.call_args.args[0], 40)
         self.assertEqual(repo.assign_antecedents.call_args.args[1][0]["medida_cli_antecedente"], "valor")
-        repo.get_entry.return_value = SimpleNamespace(id_clinics=12)
+        self.assertEqual(repo.insert_entry.call_args.args[5:], (7, 3))
+        repo.get_entry.return_value = SimpleNamespace(id_clinics=12, id_appointments=None)
         repo.insert_entry.return_value = 41
         self.service.append_entry(12, self.data, 20, self.user)
         self.assertEqual(repo.insert_entry.call_args.args[2], 20)
+        self.assertEqual(repo.insert_entry.call_args.args[5:], (7, 3))
         self.assertEqual(repo.assign_antecedents.call_args.args[0], 41)
         self.assertEqual(repo.commit.call_count, 2)
 
@@ -103,6 +108,23 @@ class ClinicalRecordAntecedentTests(unittest.TestCase):
             self.service.append_entry(12, self.data, None, self.user)
         self.service.repo.rollback.assert_called_once()
         self.service.repo.commit.assert_not_called()
+
+    def test_appointment_without_type_is_saved_as_null(self):
+        repo = self.service.repo
+        repo.appointment_specialty.return_value["id_tipo_appointment"] = None
+        repo.get_patient.return_value = SimpleNamespace(activo=True)
+        repo.doctor_has_patient_appointment.return_value = True
+        self.service.db.scalars.return_value.one_or_none.return_value = None
+        repo.get_record.return_value = SimpleNamespace(activo=True, id_doctors=2, id_patients=3)
+        self.service._serialize_record = Mock(return_value={})
+        self.service._audit = Mock()
+        with patch("app.services.clinical_record_service.ClinicalRecord") as record, \
+             patch("app.services.clinical_record_service.select"):
+            record.return_value.id_clinic = 12
+            self.service.create_record(ClinicalRecordCreate(id_patients=3, **self.data.model_dump()), self.user)
+        self.assertEqual(repo.insert_entry.call_args.args[5:], (7, None))
+        self.service.append_entry(12, self.data, None, self.user)
+        self.assertEqual(repo.insert_entry.call_args.args[5:], (7, None))
 
     def test_reads_antecedents_for_each_entry_including_unchecked(self):
         engine = create_engine("sqlite://")

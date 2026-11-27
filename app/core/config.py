@@ -54,6 +54,14 @@ class Settings(BaseSettings):
         ),
     )
 
+    # --- Correo para recuperación de contraseña -----------------------
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_USE_SSL: bool = False
+
     # --- Aplicación ---------------------------------------------------
     PROJECT_NAME: str = "ClinicaApp"
     APP_VERSION: str = "1.0.0"

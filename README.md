@@ -2,7 +2,7 @@
 
 Aplicación de backend para la gestión clínica, desarrollada con FastAPI, SQLAlchemy y PostgreSQL.
 
-Las medidas disponibles en las historias clínicas corresponden a la especialidad del médico autenticado (`cli_hc_general.id_espect`). En neurología se registra un detalle de hasta 255 caracteres por medida en lugar de valores por ojo; las demás especialidades conservan los campos oculares. Las notas se consultan mediante `v_clinical_entries` y las medidas mediante `v_clinical_entries_espect`. Ambas vistas y la versión de 20 parámetros de `sp_insertar_clinical_entry` deben existir en la base de datos según `03_vistas.sql` y `02_procedimientos.sql`; al actualizar el procedimiento, su auditoría no debe incluir contenido clínico. La configuración del tipo de consulta debe corresponder a la especialidad del médico.
+Las medidas disponibles en las historias clínicas se filtran por la especialidad del médico autenticado (`cli_hc_general.id_espect`) y, cuando se selecciona una cita, por el tipo de esa cita (`cli_hc_appointment.id_tipo_appointment`). `GET /clinical-records/measure-config?appointment_id=...` devuelve la configuración asociada a la cita autenticada; sin `appointment_id`, conserva el catálogo por especialidad. Cada entrada conserva la cita y su tipo en el historial. En neurología se registra un detalle de hasta 255 caracteres por medida en lugar de valores por ojo; las demás especialidades conservan los campos oculares. Las notas se consultan mediante `v_clinical_entries` y las medidas mediante `v_clinical_entries_espect`. Ambas vistas y la versión de 20 parámetros de `sp_insertar_clinical_entry` deben existir en la base de datos según `03_vistas.sql` y `02_procedimientos.sql`; al actualizar el procedimiento, su auditoría no debe incluir contenido clínico. Aplique `alembic upgrade head` antes de actualizar el backend: la migración agrega una versión de 22 parámetros que guarda la cita durante la inserción, sin modificar la entrada ni eliminar la versión anterior.
 
 En la consulta, los antecedentes disponibles se filtran por `v_appointments.id_espect` de la cita seleccionada. Los antecedentes marcados se guardan con la nota mediante `sp_crear_cli_entries_antecedentes` y se leen desde `cli_entries_antecedentes`. Al rectificar se crean registros para la nueva nota, sin modificar los originales. La base de datos debe tener instalado el procedimiento correspondiente.
 
@@ -113,12 +113,14 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 ### Citas
 - `GET /api/v1/appointments/types` lista los tipos configurados y requiere `appointments.view`.
 - La creación de una cita requiere `tipo_appointment`; el tipo debe existir en `cli_tipo_appointment`. La reprogramación permite actualizarlo.
+- La creación acepta `first_time` (booleano, por defecto `false`); las respuestas incluyen el valor, que puede ser `null` en citas anteriores. Requiere la columna `appointments.first_time` y la vista actualizada de `03_vistas.sql` en PostgreSQL.
+- Para finalizar una consulta, `alembic upgrade head` instala `sp_actualizar_appointment_finaliza` si no existe; también se requiere `sp_registrar_auditoria`. La migración conserva un procedimiento de finalización ya instalado y no lo elimina al revertirse.
 
 ### Análisis
-- La página Management permite asociar detalles de historia clínica a tipos de cita.
-- `GET /api/v1/analysis/types`, `/details` y `/assignments?type_id=...` requieren `analysis.view`.
-- `POST /api/v1/analysis/assignments` y `PUT /api/v1/analysis/assignments/{id}` requieren `analysis.manage`. El usuario autenticado se registra como creador o modificador.
-- Requiere las vistas `v_cli_tipo_appointment` y `v_cli_hc_appointment`, las tablas de detalle de historia clínica y los procedimientos `sp_crear_cli_hc_appointment` y `sp_actualizar_cli_hc_appointment` instalados en PostgreSQL. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`.
+- La página Management permite seleccionar tipo de cita y grupo, consultar sus asociaciones y crear o editar detalles del grupo seleccionado.
+- `GET /api/v1/analysis/types`, `/groups`, `/details` y `/assignments?type_id=...` requieren `analysis.view`. La consulta de asociaciones admite el filtro opcional `group_id`.
+- `POST /api/v1/analysis/assignments`, `POST /api/v1/analysis/details` y `PUT /api/v1/analysis/assignments/{id}` requieren `analysis.manage`. La creación de un detalle lo asocia al tipo de cita en la misma transacción; se registra el usuario autenticado.
+- Requiere las vistas `v_cli_tipo_appointment` y `v_cli_hc_appointment`, las tablas de detalle de historia clínica y los procedimientos `sp_crear_cli_hc_detalle`, `sp_crear_cli_hc_appointment` y `sp_actualizar_cli_hc_appointment` instalados en PostgreSQL. Para actualizar una base existente, ejecutar la sección `Procedimiento sp_crear_cli_hc_detalle` de `02_procedimientos.sql`; no ejecutar el archivo completo, pues contiene llamadas de ejemplo. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`.
 
 ### Antecedentes
 - Management permite consultar categorías y administrar subantecedentes por especialidad.
@@ -126,11 +128,30 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 - PostgreSQL debe tener instalados `v_cli_antecedentes`, las tablas `cli_sub_antecedentes` y `espect`, y los procedimientos `sp_crear_cli_sub_antecedentes` y `sp_actualizar_cli_sub_antecedentes` de los scripts SQL. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`; pueden asignarse a otros roles en Roles y permisos.
 
 ### Autenticación
-- login con email y contraseña
+- login con nombre de usuario y contraseña: `POST /api/v1/auth/login` recibe `{"usuario": "...", "password": "..."}`
 - generación de token JWT
 - validación del usuario autenticado
 - control de acceso por permisos asignados al rol
 - permisos iniciales para `ADMINISTRADOR`, `ASISTENTE` y `MEDICO`, preservados al migrar la base de datos
+
+#### Recuperación de contraseña
+
+En la pantalla de ingreso, el usuario solicita una contraseña temporal indicando su nombre de usuario. Se envía al correo registrado, vence a los 15 minutos y solo permite establecer una nueva contraseña (mínimo 8 caracteres); no permite iniciar sesión directamente. La contraseña anterior se mantiene hasta completar el cambio. Tras cinco intentos incorrectos es necesario solicitar otra contraseña temporal; se permite un envío por usuario cada minuto. El cambio cierra las sesiones anteriores.
+
+Antes de desplegar, aplique `alembic upgrade head` a la base de datos y configure estas variables en el entorno **del backend** (o en su `.env`, utilizado por Docker Compose):
+
+```env
+SMTP_HOST=servidor-smtp
+SMTP_PORT=587
+SMTP_FROM=remitente@ejemplo.com
+SMTP_USERNAME=usuario-smtp
+SMTP_PASSWORD=contraseña-smtp
+SMTP_USE_SSL=false
+```
+
+El puerto 587 usa STARTTLS obligatorio; para TLS implícito use `SMTP_USE_SSL=true` y el puerto correspondiente, normalmente 465. Omita usuario y contraseña solo si el servidor no requiere autenticación. No incluya credenciales reales en archivos versionados. El envío utiliza certificados TLS verificados. Configure HTTPS para el acceso a la aplicación y límites de solicitudes en el proxy.
+
+`POST /api/v1/auth/password-recovery` recibe `{"usuario": "..."}` y devuelve un mensaje genérico, exista o no la cuenta. `POST /api/v1/auth/password-recovery/confirm` recibe `{"usuario": "...", "temporary_password": "...", "new_password": "..."}` y responde 204 al completar el cambio. La configuración SMTP ausente produce 503; los fallos de entrega se registran en el backend sin revelar si la cuenta existe.
 
 ### Usuarios
 - registro y actualización de usuarios

@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.api.v1.clinical_records import list_revision_system_types, router
+from app.api.v1.clinical_records import list_revision_system_types, patient_has_clinical_entries, router
 from app.repositories.clinical_record_repository import ClinicalRecordRepository
 from app.schemas.clinical_record_schema import ClinicalEntryCreate, ClinicalRevisionSystemIn
 from app.services.clinical_record_service import ClinicalRecordService
@@ -113,7 +113,7 @@ class ClinicalRecordRevisionSystemTests(unittest.TestCase):
         service.repo.get_record.return_value = SimpleNamespace(
             id_doctors=4, id_patients=5, activo=True,
         )
-        service.repo.get_entry.return_value = SimpleNamespace(id_clinics=3)
+        service.repo.get_entry.return_value = SimpleNamespace(id_clinics=3, id_appointments=None)
         service.repo.insert_entry.return_value = 42
         service.repo.list_revision_system_types.return_value = [
             {"id_revision_sistema": 1, "det_revision_sistemas": "Fiebre"},
@@ -194,6 +194,37 @@ class ClinicalRecordRevisionSystemTests(unittest.TestCase):
                 {"id_revision_sistema": 1, "det_revision_sistemas": "Fiebre"},
             ]
             self.assertEqual(list_revision_system_types(Mock(), SimpleNamespace(id=9))[0]["id_revision_sistema"], 1)
+
+    def test_patient_entry_lookup_checks_entries_attached_to_the_history(self):
+        db = Mock()
+        db.scalar.side_effect = [None, 42]
+        repository = ClinicalRecordRepository(db)
+
+        self.assertFalse(repository.patient_has_entries(5))
+        query, params = db.scalar.call_args.args
+        self.assertIn("clinical_entries", str(query))
+        self.assertIn("clinical_records", str(query))
+        self.assertEqual(params, {"patient_id": 5})
+        self.assertTrue(repository.patient_has_entries(5))
+
+    def test_patient_entry_endpoint_uses_service_and_requires_appointment_management(self):
+        with patch("app.api.v1.clinical_records.ClinicalRecordService") as service_class:
+            service_class.return_value.patient_has_entries.return_value = False
+            result = patient_has_clinical_entries(5, Mock(), SimpleNamespace(id=9))
+        self.assertEqual(result, {"has_entries": False})
+        service_class.return_value.patient_has_entries.assert_called_once_with(5)
+
+        route = next(route for route in router.routes if route.path.endswith("/has-entries"))
+        dependency = next(
+            dep.call
+            for dep in route.dependant.dependencies
+            if getattr(dep.call, "__name__", "") == "dependency"
+        )
+        manager = SimpleNamespace(role=SimpleNamespace(permisos=["appointments.manage"]))
+        no_access = SimpleNamespace(role=SimpleNamespace(permisos=[]))
+        self.assertIs(dependency(manager), manager)
+        with self.assertRaises(HTTPException):
+            dependency(no_access)
 
     def test_catalog_route_requires_clinical_write_access(self):
         route = next(route for route in router.routes if route.path.endswith("/revision-sistemas"))

@@ -27,8 +27,8 @@ def main() -> int:
     password_hash = get_password_hash(password)
     try:
         with SessionLocal.begin() as db:
-            user_id = db.scalar(select(User.id).where(User.email == email))
-            if user_id is None:
+            user = db.scalar(select(User).where(User.email == email).with_for_update())
+            if user is None:
                 print("No existe un usuario con ese correo.", file=sys.stderr)
                 return 1
 
@@ -43,8 +43,12 @@ def main() -> int:
                     )
                     """
                 ),
-                {"user_id": user_id, "password_hash": password_hash},
+                {"user_id": user.id, "password_hash": password_hash},
             )
+            user.auth_version += 1
+            user.recovery_password = None
+            user.recovery_expires_at = None
+            user.recovery_attempts = 0
     except OperationalError as exc:
         message = str(exc.orig).lower()
         if "could not translate host name" in message or "getaddrinfo failed" in message:

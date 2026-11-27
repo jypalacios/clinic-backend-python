@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import require_any_permission, require_permissions, require_roles
@@ -13,6 +13,15 @@ from app.schemas.clinical_record_schema import (
 from app.services.clinical_record_service import ClinicalRecordService
 
 router = APIRouter(prefix="/clinical-records", tags=["clinical-records"])
+
+
+@router.get("/patients/{patient_id}/has-entries")
+def patient_has_clinical_entries(
+    patient_id: int = Path(gt=0),
+    db: Session = Depends(get_db),
+    _current_user: User = Depends(require_permissions("appointments.manage")),
+):
+    return {"has_entries": ClinicalRecordService(db).patient_has_entries(patient_id)}
 
 
 @router.get("/", response_model=list[ClinicalRecordOut])
@@ -64,8 +73,9 @@ def get_measure_config(
     current_user: User = Depends(
         require_any_permission("medical_history.manage", "consultations.create", "consultations.edit")
     ),
+    appointment_id: int | None = Query(default=None, gt=0),
 ):
-    return ClinicalRecordService(db).measure_config(current_user)
+    return ClinicalRecordService(db).measure_config(current_user, appointment_id)
 
 
 @router.get("/revision-sistemas", response_model=list[ClinicalRevisionSystemTypeOut])

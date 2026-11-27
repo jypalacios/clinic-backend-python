@@ -50,6 +50,7 @@ class AppointmentService:
             tipo_appointment=data.tipo_appointment,
             fecha_hora=data.fecha_hora,
             id_estado=state.id_estado,
+            first_time=data.first_time,
             usu_creacion=user.id,
         )
         self.repo.db.add(appointment)
@@ -174,7 +175,9 @@ class AppointmentService:
             self.repo.finalize(appointment_id, finished_at, user.id)
         except DBAPIError as exc:
             self.repo.db.rollback()
-            raise ValueError(str(getattr(exc.orig, "args", [exc])[0]).splitlines()[0]) from exc
+            if getattr(exc.orig, "sqlstate", None) in {"23001", "23514"}:
+                raise ValueError(str(exc.orig).splitlines()[0]) from exc
+            raise
         return self._commit(appointment)
 
     def _validate_schedule(

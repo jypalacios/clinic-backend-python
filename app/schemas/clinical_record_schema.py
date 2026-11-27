@@ -98,6 +98,8 @@ class ClinicalEntryOut(BaseModel):
     id_entries: int
     id_clinics: int
     id_doctors: int
+    id_appointment: int | None = None
+    id_tipo_appointment: int | None = None
     id_entries_rectifica: int | None
     fec_entrada: datetime
     motivo_consulta: str
