@@ -88,11 +88,13 @@ class AppointmentRepository:
         self,
         doctor_id: int,
         fecha_hora: datetime,
+        fecha_horaf: datetime,
         exclude_appointment_id: int | None = None,
     ) -> bool:
         statement = select(Appointment.id_appointments).where(
             Appointment.id_doctors == doctor_id,
-            Appointment.fecha_hora == fecha_hora,
+            Appointment.fecha_hora < fecha_horaf,
+            Appointment.fecha_horaf > fecha_hora,
             Appointment.state.has(State.nom_estado.notin_(("CANCELADA", "NO_ASISTIO"))),
         )
         if exclude_appointment_id is not None:

@@ -56,6 +56,7 @@ class AppointmentOut(BaseModel):
     id_doctors: int
     tipo_appointment: int | None = None
     fecha_hora: datetime
+    fecha_horaf: datetime
     nom_estado: str
     paciente: str | None = None
     medico: str | None = None
