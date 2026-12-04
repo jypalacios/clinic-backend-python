@@ -1,17 +1,20 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session
 
-from app.models.appointment import Appointment
+from app.models.appointment import Appointment, UTCNaiveDateTime
 from app.models.doctor import Doctor as _Doctor
 from app.models.patient import Patient as _Patient
 from app.models.sexo import Sexo as _Sexo
 from app.models.specialty import Specialty as _Specialty
 from app.models.state import State
+from app.repositories.appointment_repository import AppointmentRepository
 from app.schemas.appointment_schema import AppointmentCreate, AppointmentOut, AppointmentTypeOut, AppointmentUpdate
 from app.services.appointment_service import AppointmentService
 
@@ -28,6 +31,7 @@ class AppointmentSchemaTests(unittest.TestCase):
             id_doctors=3,
             tipo_appointment=5,
             fecha_hora=datetime(2030, 1, 1, tzinfo=timezone.utc),
+            fecha_horaf=datetime(2030, 1, 1, 0, 10, tzinfo=timezone.utc),
             id_estado=4,
             fec_creacion=datetime(2029, 12, 1, tzinfo=timezone.utc),
         )
@@ -86,6 +90,7 @@ class AppointmentSchemaTests(unittest.TestCase):
                         AppointmentCreate(**data, first_time=value), SimpleNamespace(id=1)
                     )
                 self.assertIs(appointment.first_time, value)
+                self.assertEqual(appointment.fecha_horaf, data["fecha_hora"] + timedelta(minutes=20 if value else 10))
                 self.assertIs(db.add.call_args_list[0].args[0], appointment)
 
         self.assertFalse(AppointmentCreate(**data).first_time)
@@ -94,6 +99,7 @@ class AppointmentSchemaTests(unittest.TestCase):
                 result = AppointmentOut.model_validate({
                     **data, "id_appointments": 1, "nom_estado": "PROGRAMADA",
                     "fec_creacion": data["fecha_hora"], "first_time": value,
+                    "fecha_horaf": data["fecha_hora"] + timedelta(minutes=10),
                 })
                 self.assertIs(result.model_dump()["first_time"], value)
 
@@ -113,6 +119,74 @@ class AppointmentSchemaTests(unittest.TestCase):
                 ):
                     result = service.update_appointment(1, data, SimpleNamespace(id=1))
                 self.assertIs(result.first_time, value)
+                self.assertEqual(result.fecha_horaf, data.fecha_hora + timedelta(minutes=20 if value else 10))
+
+    def test_end_time_is_stored_as_utc_and_returned_with_timezone(self):
+        converter = UTCNaiveDateTime()
+        local_time = datetime(2030, 1, 1, 9, tzinfo=timezone(timedelta(hours=-5)))
+        stored = converter.process_bind_param(local_time, None)
+        self.assertEqual(stored, datetime(2030, 1, 1, 14))
+        self.assertEqual(converter.process_result_value(stored, None), local_time)
+        with self.assertRaises(ValueError):
+            converter.process_bind_param(datetime(2030, 1, 1), None)
+
+    def test_create_conflict_at_flush_is_reported_and_rolled_back(self):
+        db = Mock()
+        service = AppointmentService(db)
+        service.repo.get_state_by_name = Mock(return_value=State(id_estado=1, nom_estado="PROGRAMADA"))
+        original_error = Exception("overlap")
+        original_error.diag = SimpleNamespace(constraint_name="ex_appointments_doctor_schedule")
+        db.flush.side_effect = IntegrityError("INSERT", {}, original_error)
+        data = AppointmentCreate(
+            id_patients=2, id_doctors=3, tipo_appointment=5,
+            fecha_hora=datetime(2030, 1, 1, tzinfo=timezone.utc),
+        )
+        with patch.object(service, "_validate_appointment_type"), patch.object(service, "_validate_schedule"):
+            with self.assertRaisesRegex(ValueError, "se cruza"):
+                service.create_appointment(data, SimpleNamespace(id=1))
+        db.rollback.assert_called_once()
+
+    def test_schedule_conflicts_use_intervals_and_exclude_cancelled_and_self(self):
+        engine = create_engine("sqlite://")
+        with engine.begin() as connection:
+            connection.execute(text("CREATE TABLE estados (id_estado integer PRIMARY KEY, nom_estado text)"))
+            connection.execute(text(
+                "CREATE TABLE appointments (id_appointments integer PRIMARY KEY, id_doctors integer, "
+                "id_estado integer, fecha_hora datetime, fecha_horaf datetime)"
+            ))
+            connection.execute(text("INSERT INTO estados VALUES (1, 'PROGRAMADA'), (2, 'CANCELADA')"))
+            connection.execute(text(
+                "INSERT INTO appointments VALUES "
+                "(1, 1, 1, '2030-01-01 09:00:00.000000', '2030-01-01 09:20:00.000000'), "
+                "(2, 1, 2, '2030-01-01 09:20:00.000000', '2030-01-01 09:30:00.000000')"
+            ))
+        with Session(engine) as session:
+            repo = AppointmentRepository(session)
+            start = datetime(2030, 1, 1, 9, tzinfo=timezone.utc)
+            self.assertTrue(repo.has_schedule_conflict(1, start + timedelta(minutes=10), start + timedelta(minutes=20)))
+            self.assertTrue(repo.has_schedule_conflict(1, start - timedelta(minutes=10), start + timedelta(minutes=1)))
+            self.assertFalse(repo.has_schedule_conflict(1, start + timedelta(minutes=20), start + timedelta(minutes=30)))
+            self.assertFalse(repo.has_schedule_conflict(2, start, start + timedelta(minutes=20)))
+            self.assertFalse(repo.has_schedule_conflict(1, start, start + timedelta(minutes=20), 1))
+        engine.dispose()
+
+    def test_reactivating_cancelled_appointment_checks_its_full_duration(self):
+        service = AppointmentService(Mock())
+        cancelled = State(id_estado=2, nom_estado="CANCELADA")
+        scheduled = State(id_estado=1, nom_estado="PROGRAMADA")
+        appointment = Appointment(id_appointments=1, id_patients=2, first_time=True)
+        appointment.state = cancelled
+        service.repo.get_by_id = Mock(return_value=appointment)
+        service.repo.get_state_by_name = Mock(return_value=scheduled)
+        service.repo.get_active_patient = Mock(return_value=True)
+        service.repo.get_active_doctor = Mock(return_value=True)
+        service.repo.has_schedule_conflict = Mock(return_value=True)
+        start = datetime(2030, 1, 1, 9, tzinfo=timezone.utc)
+        data = AppointmentUpdate(id_doctors=3, fecha_hora=start, estado="PROGRAMADA")
+
+        with self.assertRaisesRegex(ValueError, "se cruza"):
+            service.update_appointment(1, data, SimpleNamespace(id=1))
+        service.repo.has_schedule_conflict.assert_called_once_with(3, start, start + timedelta(minutes=20), 1)
 
     def test_finalize_preserves_database_errors_for_missing_procedure(self):
         db = Mock()
