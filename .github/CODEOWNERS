@@ -1,0 +1,6 @@
+*                         @ORG/tech-leads
+/migrations/              @ORG/dba @ORG/tech-leads
+/backend/                 @ORG/backend
+/frontend/                @ORG/frontend
+/infra/                   @ORG/devops
+/.github/                 @ORG/devops
