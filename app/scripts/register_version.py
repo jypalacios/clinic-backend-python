@@ -4,6 +4,7 @@ Registra/consulta la versión desplegada en BD.
 
 - Lee la versión actual del ambiente desde la VISTA public.vw_cli_app_version.
 - Si el commit del repo cambió, inserta/actualiza la fila en public.cli_app_version.
+- Registra el cambio en public.audit_logs con la versión anterior y la nueva.
 - Versión del código: archivo VERSION del repo -> último tag git -> 0.0.0+<sha>.
 """
 import os
@@ -83,6 +84,21 @@ UPSERT_SQL = """
             deployed_at = now()
 """
 
+AUDIT_SQL = """
+    insert into public.audit_logs (accion, detalle)
+    values (
+        'APP_VERSION_CHANGED',
+        jsonb_build_object(
+            'environment', %s,
+            'previous_version', %s,
+            'previous_commit_sha', %s,
+            'new_version', %s,
+            'new_commit_sha', %s,
+            'deployed_by', %s
+        )
+    )
+"""
+
 
 def main() -> int:
     repo = Path(os.getenv("REPO_DIR", "/app/repository"))
@@ -112,6 +128,17 @@ def main() -> int:
             return 0
 
         conn.execute(UPSERT_SQL, (version, sha, env, deployed_by))
+        conn.execute(
+            AUDIT_SQL,
+            (
+                env,
+                row[0] if row else None,
+                row[1] if row else None,
+                version,
+                sha,
+                deployed_by,
+            ),
+        )
         row = conn.execute(LATEST_SQL, (env,)).fetchone()
         log(f"Registrado [{env}] -> versión {row[0]} | commit {(row[1] or '')[:7]}")
     return 0

@@ -131,6 +131,7 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 
 ### Autenticación
 - login con nombre de usuario y contraseña: `POST /api/v1/auth/login` recibe `{"usuario": "...", "password": "..."}`
+- los intentos exitosos y fallidos quedan registrados en `audit_logs` con el usuario, la acción y la IP
 - generación de token JWT
 - validación del usuario autenticado
 - control de acceso por permisos asignados al rol

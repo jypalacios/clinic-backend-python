@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -46,10 +46,14 @@ def confirm_password_recovery(data: PasswordRecoveryConfirm, db: Session = Depen
 
 
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(require_turnstile)])
-def login(data: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def login(
+    data: LoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
     service = AuthService(db)
     try:
-        return service.login(data)
+        return service.login(data, ip=request.client.host if request.client else None)
     except ValueError as exc:
         # Mensaje genérico: evita enumerar usuarios. El detalle queda en el log.
         logger.info("Login fallido: %s", exc)
