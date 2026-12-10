@@ -44,7 +44,7 @@ def resolve_version(repo: Path, sha: str) -> str:
     tag = git(repo, "describe", "--tags", "--abbrev=0")
     if tag:
         return tag.lstrip("v")[:30]
-    return f"0.0.0+{sha[:7]}"
+    return f"1.22.0+{sha[:7]}"
 
 
 def connect():

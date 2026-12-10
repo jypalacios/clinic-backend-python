@@ -2,6 +2,7 @@
 set -eu
 
 REPO_DIR="${REPO_DIR:-/app/repository}"
+SCRIPT_DIR="${SCRIPT_DIR:-/app/app/scripts}"
 export REPO_DIR
 
 echo "========================================"
@@ -10,7 +11,7 @@ echo " Ambiente: ${APP_ENV:-?}"
 echo "========================================"
 
 # 1) Código: consulta la rama definida en .env (GITHUB_BRANCH) y actualiza
-/app/scripts/sync_repo.sh
+"${SCRIPT_DIR}/sync_repo.sh"
 
 cd "${REPO_DIR}"
 
@@ -27,7 +28,7 @@ if [ "${RUN_MIGRATIONS:-true}" = "true" ] && [ -f alembic.ini ]; then
 fi
 
 # 4) Registra la versión desplegada en BD (no fatal: no tumba la API si falla)
-python /app/scripts/register_version.py \
+python "${SCRIPT_DIR}/register_version.py" \
     || echo "[entrypoint] ADVERTENCIA: no se pudo registrar la versión en BD."
 
 # 5) API
