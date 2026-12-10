@@ -1,0 +1,29 @@
+name: Promotion flow
+
+on:
+  pull_request:
+    branches: [develop, staging, main]
+    types: [opened, reopened, synchronize, edited]
+
+jobs:
+  validate-promotion-flow:
+    name: validate-promotion-flow   # nombre usado como "required status check"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar origen del PR
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::PRs desde forks no pueden promover a $BASE"; exit 1
+          fi
+          if [ "$BASE" = "staging" ] && [ "$HEAD" != "develop" ]; then
+            echo "::error::A 'staging' solo se llega desde 'develop' (origen: $HEAD)"; exit 1
+          fi
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "staging" ]; then
+            echo "::error::A 'main' solo se llega desde 'staging' (origen: $HEAD)"; exit 1
+          fi
+          echo "Flujo válido: $HEAD -> $BASE"

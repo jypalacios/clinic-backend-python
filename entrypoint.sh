@@ -1,74 +1,36 @@
 #!/bin/sh
+set -eu
 
-set -e
+REPO_DIR="${REPO_DIR:-/app/repository}"
+SCRIPT_DIR="${SCRIPT_DIR:-/app/app/scripts}"
+export REPO_DIR
 
 echo "========================================"
 echo " INICIANDO BACKEND PYTHON"
+echo " Ambiente: ${APP_ENV:-?}"
 echo "========================================"
 
-REPO_URL="${GITHUB_REPO_URL}"
-BRANCH="${GITHUB_BRANCH:-main}"
-REPO_DIR="/app/repository"
-
-echo "Repositorio: ${REPO_URL}"
-echo "Rama: ${BRANCH}"
-
-if [ -z "${REPO_URL}" ]; then
-    echo "ERROR: GITHUB_REPO_URL no está configurado."
-    exit 1
-fi
-
-echo "----------------------------------------"
-echo "Actualizando código desde GitHub..."
-echo "----------------------------------------"
-
-if [ ! -d "${REPO_DIR}/.git" ]; then
-
-    echo "Repositorio no encontrado."
-    echo "Clonando desde GitHub..."
-
-    git clone \
-        --branch "${BRANCH}" \
-        --single-branch \
-        "${REPO_URL}" \
-        "${REPO_DIR}"
-
-else
-
-    echo "Repositorio existente."
-    echo "Descargando cambios..."
-
-    cd "${REPO_DIR}"
-
-    git fetch origin "${BRANCH}"
-
-    git reset --hard "origin/${BRANCH}"
-
-    git clean -fd
-
-fi
-
-echo "----------------------------------------"
-echo "Código actualizado."
-echo "----------------------------------------"
+# 1) Código: consulta la rama definida en .env (GITHUB_BRANCH) y actualiza
+"${SCRIPT_DIR}/sync_repo.sh"
 
 cd "${REPO_DIR}"
 
-echo "Commit actual:"
-git log -1 --oneline
-
-echo "----------------------------------------"
-echo "Instalando dependencias..."
-echo "----------------------------------------"
-
+# 2) Dependencias del repo (instala en ~/.local, sin root)
 if [ -f requirements.txt ]; then
-    pip install --no-cache-dir -r requirements.txt
+    echo "[entrypoint] Instalando dependencias..."
+    pip install --user --no-cache-dir -r requirements.txt
 fi
 
-echo "----------------------------------------"
-echo "Iniciando FastAPI..."
-echo "----------------------------------------"
+# 3) Migraciones (crea tabla y vista de versión). RUN_MIGRATIONS=false para omitir.
+if [ "${RUN_MIGRATIONS:-true}" = "true" ] && [ -f alembic.ini ]; then
+    echo "[entrypoint] Ejecutando migraciones..."
+    alembic upgrade head
+fi
 
-exec uvicorn app.main:app \
-    --host 0.0.0.0 \
-    --port 8000
+# 4) Registra la versión desplegada en BD (no fatal: no tumba la API si falla)
+python "${SCRIPT_DIR}/register_version.py" \
+    || echo "[entrypoint] ADVERTENCIA: no se pudo registrar la versión en BD."
+
+# 5) API
+echo "[entrypoint] Iniciando FastAPI..."
+exec uvicorn app.main:app --host 0.0.0.0 --port "${FASTAPI_PORT:-8090}"

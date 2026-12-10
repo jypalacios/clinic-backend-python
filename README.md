@@ -114,6 +114,8 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 - `GET /api/v1/appointments/types` lista los tipos configurados y requiere `appointments.view`.
 - La creación de una cita requiere `tipo_appointment`; el tipo debe existir en `cli_tipo_appointment`. La reprogramación permite actualizarlo.
 - La creación acepta `first_time` (booleano, por defecto `false`); las respuestas incluyen el valor, que puede ser `null` en citas anteriores. Requiere la columna `appointments.first_time` y la vista actualizada de `03_vistas.sql` en PostgreSQL.
+- Cada cita reserva 20 minutos si `first_time` es verdadero y 10 minutos en los demás casos, incluso cuando es `null`. `fecha_horaf` es el fin programado, distinto de `fec_finaliza`, y se devuelve con zona horaria. El médico no puede tener citas solapadas salvo las canceladas o marcadas como inasistencia; las citas consecutivas sí se permiten.
+- Ejecute `alembic upgrade head` antes de desplegar esta versión. La migración recalcula el fin de todas las citas y se detiene si encuentra cruces existentes; revise y corrija los identificadores indicados antes de reintentar. Requiere permisos para instalar `btree_gist`. La columna heredada `fecha_horaf` se almacena como timestamp sin zona en UTC; las consultas SQL directas deben interpretarla en UTC.
 - Para finalizar una consulta, `alembic upgrade head` instala `sp_actualizar_appointment_finaliza` si no existe; también se requiere `sp_registrar_auditoria`. La migración conserva un procedimiento de finalización ya instalado y no lo elimina al revertirse.
 
 ### Análisis
@@ -129,6 +131,7 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 
 ### Autenticación
 - login con nombre de usuario y contraseña: `POST /api/v1/auth/login` recibe `{"usuario": "...", "password": "..."}`
+- los intentos exitosos y fallidos quedan registrados en `audit_logs` con el usuario, la acción y la IP
 - generación de token JWT
 - validación del usuario autenticado
 - control de acceso por permisos asignados al rol

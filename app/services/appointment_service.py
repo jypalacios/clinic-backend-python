@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -25,6 +25,12 @@ APPOINTMENT_STATES = (
     "NO_ASISTIO",
 )
 INACTIVE_STATES = {"CANCELADA", "NO_ASISTIO", "ATENDIDA"}
+NON_BLOCKING_STATES = {"CANCELADA", "NO_ASISTIO"}
+SCHEDULE_CONFLICT = "El médico ya tiene una cita que se cruza con ese horario"
+
+
+def appointment_end(fecha_hora: datetime, first_time: bool | None) -> datetime:
+    return fecha_hora.astimezone(timezone.utc) + timedelta(minutes=20 if first_time else 10)
 
 
 class AppointmentService:
@@ -40,7 +46,8 @@ class AppointmentService:
 
     def create_appointment(self, data: AppointmentCreate, user: User) -> Appointment:
         self._validate_appointment_type(data.tipo_appointment)
-        self._validate_schedule(data.id_patients, data.id_doctors, data.fecha_hora)
+        fecha_horaf = appointment_end(data.fecha_hora, data.first_time)
+        self._validate_schedule(data.id_patients, data.id_doctors, data.fecha_hora, fecha_horaf)
         state = self.repo.get_state_by_name(data.estado)
         if state is None:
             raise ValueError(f"El estado de cita '{data.estado}' no está configurado")
@@ -49,12 +56,16 @@ class AppointmentService:
             id_doctors=data.id_doctors,
             tipo_appointment=data.tipo_appointment,
             fecha_hora=data.fecha_hora,
+            fecha_horaf=fecha_horaf,
             id_estado=state.id_estado,
             first_time=data.first_time,
             usu_creacion=user.id,
         )
         self.repo.db.add(appointment)
-        self.repo.db.flush()
+        try:
+            self.repo.db.flush()
+        except IntegrityError as exc:
+            self._raise_integrity_error(exc)
         self.repo.db.add(
             AuditLog(
                 user_id=user.id,
@@ -97,17 +108,24 @@ class AppointmentService:
         state = self.repo.get_state_by_name(new_state_name)
         if state is None:
             raise ValueError(f"El estado de cita '{new_state_name}' no está configurado")
+        fecha_horaf = appointment_end(data.fecha_hora, appointment.first_time)
         if new_state_name not in INACTIVE_STATES:
             self._validate_schedule(
                 appointment.id_patients,
                 data.id_doctors,
                 data.fecha_hora,
+                fecha_horaf,
                 exclude_appointment_id=appointment_id,
             )
+        elif new_state_name not in NON_BLOCKING_STATES and self.repo.has_schedule_conflict(
+            data.id_doctors, data.fecha_hora, fecha_horaf, appointment_id
+        ):
+            raise ValueError(SCHEDULE_CONFLICT)
         appointment.id_doctors = data.id_doctors
         if data.tipo_appointment is not None:
             appointment.tipo_appointment = data.tipo_appointment
         appointment.fecha_hora = data.fecha_hora
+        appointment.fecha_horaf = fecha_horaf
         appointment.id_estado = state.id_estado
         appointment.state = state
         appointment.usu_actualizacion = user.id
@@ -185,6 +203,7 @@ class AppointmentService:
         patient_id: int,
         doctor_id: int,
         fecha_hora: datetime,
+        fecha_horaf: datetime,
         exclude_appointment_id: int | None = None,
     ) -> None:
         if not self.repo.get_active_patient(patient_id):
@@ -193,8 +212,8 @@ class AppointmentService:
             raise ValueError("El médico no existe o está inactivo")
         if fecha_hora <= datetime.now(timezone.utc):
             raise ValueError("La fecha y hora de la cita deben ser futuras")
-        if self.repo.has_schedule_conflict(doctor_id, fecha_hora, exclude_appointment_id):
-            raise ValueError("El médico ya tiene una cita activa en esa fecha y hora")
+        if self.repo.has_schedule_conflict(doctor_id, fecha_hora, fecha_horaf, exclude_appointment_id):
+            raise ValueError(SCHEDULE_CONFLICT)
 
     def _validate_appointment_type(self, type_id: int) -> None:
         if not self.repo.appointment_type_exists(type_id):
@@ -205,9 +224,12 @@ class AppointmentService:
             self.repo.db.commit()
             self.repo.db.refresh(appointment)
         except IntegrityError as exc:
-            self.repo.db.rollback()
-            constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-            if constraint == "ux_appointments_doctor_hora":
-                raise ValueError("El médico ya tiene una cita activa en esa fecha y hora") from exc
-            raise
+            self._raise_integrity_error(exc)
         return appointment
+
+    def _raise_integrity_error(self, exc: IntegrityError) -> None:
+        self.repo.db.rollback()
+        constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint in {"ux_appointments_doctor_hora", "ex_appointments_doctor_schedule"}:
+            raise ValueError(SCHEDULE_CONFLICT) from exc
+        raise exc

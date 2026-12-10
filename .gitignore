@@ -73,7 +73,7 @@ docker-compose.yml
 postgres_data/
 pgdata/
 *.sql   
-!06_triggers.sql
+#!06_triggers.sql
 # ==========================
 # Alembic
 # ==========================
@@ -142,3 +142,4 @@ comandos_utiles.txt
 *.xlsb
 *.xlsm
 config.md
+turnoff.sh
