@@ -26,6 +26,7 @@ from app.api.v1 import (
     analysis,
     antecedents,
     appointments,
+    audit,
     auth,
     clinical_records,
     cups,
@@ -570,3 +571,4 @@ app.include_router(diagnoses.router, prefix=settings.API_V1_PREFIX)
 app.include_router(analysis.router, prefix=settings.API_V1_PREFIX)
 app.include_router(antecedents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(revision_systems.router, prefix=settings.API_V1_PREFIX)
+app.include_router(audit.router, prefix=settings.API_V1_PREFIX)
