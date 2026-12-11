@@ -59,6 +59,7 @@ DOCTOR_USER_LINK_PERMISSION_MIGRATION = "20261105_doctor_user_link_permission"
 ANALYSIS_PERMISSIONS_MIGRATION = "20261110_analysis_permissions"
 ANTECEDENTS_PERMISSIONS_MIGRATION = "20261117_antecedents_permissions"
 REVISION_SYSTEMS_PERMISSIONS_MIGRATION = "20261119_revision_systems_permissions"
+AUDIT_PERMISSION_MIGRATION = "20261211_audit_permission"
 
 # Migraciones de permisos idénticas en estructura: (versión, permisos, roles que los reciben).
 PERMISSION_MIGRATIONS = [
@@ -68,6 +69,7 @@ PERMISSION_MIGRATIONS = [
     (ANALYSIS_PERMISSIONS_MIGRATION, ["analysis.view", "analysis.manage"], ["ADMINISTRADOR"]),
     (ANTECEDENTS_PERMISSIONS_MIGRATION, ["antecedents.view", "antecedents.manage"], ["ADMINISTRADOR"]),
     (REVISION_SYSTEMS_PERMISSIONS_MIGRATION, ["revision_systems.view", "revision_systems.manage"], ["ADMINISTRADOR"]),
+    (AUDIT_PERMISSION_MIGRATION, ["audit.view"], ["ADMINISTRADOR"]),
 ]
 
 
