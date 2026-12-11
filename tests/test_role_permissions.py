@@ -2,6 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from app.main import AUDIT_PERMISSION_MIGRATION, PERMISSION_MIGRATIONS
 from app.core.permissions import permission_key_for_name
 from app.core.deps import _has_permission
 from app.models.permission import Permission
@@ -10,6 +11,12 @@ from app.services.role_service import RoleService
 
 
 class RolePermissionTests(unittest.TestCase):
+    def test_audit_permission_migration_targets_administrators(self):
+        self.assertIn(
+            (AUDIT_PERMISSION_MIGRATION, ["audit.view"], ["ADMINISTRADOR"]),
+            PERMISSION_MIGRATIONS,
+        )
+
     def test_role_permissions_are_derived_from_the_permission_relationship(self):
         role = Role(
             permissions=[
