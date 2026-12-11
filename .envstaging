@@ -24,7 +24,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=60
 JWT_SECRET="672@!23*5RrZa76T2%YQo!i0LgNP01oC"
 JWT_ALGORITHM=HS256
 JWT_EXPIRE_MINUTES=30
-APP_ENV=development
+APP_ENV=staging
 CORS_ORIGINS=http://localhost
 
 # --- Puertos expuestos ------------------------------------------------
@@ -36,7 +36,7 @@ APP_VERSION=1.21.1
 
 # --- GITHUB REPO ---------------------------------------------------------
 GITHUB_REPO_URL=https://github.com/jypalacios/clinic-backend-python.git
-GITHUB_BRANCH=develop 
+GITHUB_BRANCH=staging 
 
 # --- SMTP Configuration ---------------------------------------------------------
 SMTP_HOST=smtp.gmail.com
@@ -47,12 +47,12 @@ SMTP_FROM=noreply@example.com
 SMTP_USE_SSL=false
 
 # --- Ambiente ---------------------------------------------------------
-APP_ENV=development
+APP_ENV=staging
 
 # -- Turnstile ---------------------------------------------------------
 TURNSTILE_SECRET=0x4AAAAAAGeUN5USdRsZhD-j1QYZ2J2kePk
 TURNSTILE_ENABLED=true
 # Solo hostnames (sin http://). Vacío en desarrollo: las claves de prueba devuelven el hostname "example.com".
-TURNSTILE_ALLOWED_HOSTS=
+TURNSTILE_ALLOWED_HOSTS="https://hurled-plant-headboard.ngrok-free.dev"
 TURNSTILE_SITEKEY="1x00000000000000000000AA"
 
