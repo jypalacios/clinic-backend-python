@@ -10,7 +10,11 @@ captcha se valida antes de calcular hashes de contraseña o consultar usuarios.
 """
 import logging
 
+<<<<<<< HEAD
 import httpx  # type: ignore
+=======
+import httpx
+>>>>>>> origin/main
 from fastapi import Header, HTTPException, Request, status
 
 from app.core.config import get_settings

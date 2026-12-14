@@ -26,7 +26,10 @@ from app.api.v1 import (
     analysis,
     antecedents,
     appointments,
+<<<<<<< HEAD
     audit,
+=======
+>>>>>>> origin/main
     auth,
     clinical_records,
     cups,
@@ -70,7 +73,10 @@ PERMISSION_MIGRATIONS = [
     (ANALYSIS_PERMISSIONS_MIGRATION, ["analysis.view", "analysis.manage"], ["ADMINISTRADOR"]),
     (ANTECEDENTS_PERMISSIONS_MIGRATION, ["antecedents.view", "antecedents.manage"], ["ADMINISTRADOR"]),
     (REVISION_SYSTEMS_PERMISSIONS_MIGRATION, ["revision_systems.view", "revision_systems.manage"], ["ADMINISTRADOR"]),
+<<<<<<< HEAD
     (AUDIT_PERMISSION_MIGRATION, ["audit.view"], ["ADMINISTRADOR"]),
+=======
+>>>>>>> origin/main
 ]
 
 
@@ -571,4 +577,7 @@ app.include_router(diagnoses.router, prefix=settings.API_V1_PREFIX)
 app.include_router(analysis.router, prefix=settings.API_V1_PREFIX)
 app.include_router(antecedents.router, prefix=settings.API_V1_PREFIX)
 app.include_router(revision_systems.router, prefix=settings.API_V1_PREFIX)
+<<<<<<< HEAD
 app.include_router(audit.router, prefix=settings.API_V1_PREFIX)
+=======
+>>>>>>> origin/main

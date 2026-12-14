@@ -1,6 +1,10 @@
 import logging
 
+<<<<<<< HEAD
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+=======
+from fastapi import APIRouter, Depends, HTTPException, status
+>>>>>>> origin/main
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
@@ -46,11 +50,15 @@ def confirm_password_recovery(data: PasswordRecoveryConfirm, db: Session = Depen
 
 
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(require_turnstile)])
+<<<<<<< HEAD
 def login(
     data: LoginRequest,
     request: Request,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
+=======
+def login(data: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+>>>>>>> origin/main
     service = AuthService(db)
     try:
         return service.login(data, ip=request.client.host if request.client else None)
