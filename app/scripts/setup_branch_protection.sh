@@ -23,10 +23,11 @@ protect_with_pr() {   # $1=rama  $2=aprobaciones requeridas
 JSON
 }
 
-# staging: develop -> staging solo por PR aprobado
+# staging: develop -> staging solo por PR con aprobación
 protect_with_pr staging 1
-# main: staging -> main manual, por PR aprobado
-protect_with_pr main 1
+# main: staging -> main MANUAL. Sigue exigiendo PR (y el check de origen staging),
+# pero sin aprobaciones requeridas: lo abre y lo mergea una persona, nada automático.
+protect_with_pr main 0
 
 # develop: push directo permitido, pero sin force-push ni borrado
 echo "Protegiendo develop (sin force-push / sin borrado)..."

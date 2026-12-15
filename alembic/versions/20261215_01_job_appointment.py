@@ -36,7 +36,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "20261215_05"
-down_revision = "20261204_02"  # Revision anterior
+down_revision = "20261209_01"  # revision anterior (alembic heads)
 branch_labels = None
 depends_on = None
 
