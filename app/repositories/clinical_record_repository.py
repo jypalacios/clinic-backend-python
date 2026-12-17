@@ -154,7 +154,8 @@ class ClinicalRecordRepository:
             text(
                 "SELECT DISTINCT id_entries, id_clinics, id_doctors, id_entries_rectifica, "
                 "fec_entrada, motivo_consulta, examen_fisico, diagnostico_texto AS diagnostico, "
-                "plan, formulacion, notas, peso, talle, medico, trim(nom_espect) AS nom_espect "
+                "plan, formulacion, notas, peso, talle, pio_od, pio_oi, "
+                "medico, trim(nom_espect) AS nom_espect "
                 "FROM v_clinical_entries WHERE id_entries = ANY(:ids)"
             ),
             {"ids": entry_ids},
@@ -291,7 +292,7 @@ class ClinicalRecordRepository:
                 "CALL sp_insertar_clinical_entry(NULL::bigint, :record, :doctor, :motivo, :examen, "
                 ":diag, :plan, :formulacion, :notas, :usuario, NULL::inet, :peso, :talle, "
                 ":detalle_id, :derecho, :izquierdo, :rectifica, NULL::text, NULL::text, :detalle, "
-                ":appointment, :appointment_type)"
+                ":appointment, :appointment_type, :pio_od, :pio_oi)"
             ),
             {
                 "record": record_id,
@@ -312,6 +313,8 @@ class ClinicalRecordRepository:
                 "rectifica": rectifies,
                 "appointment": appointment_id,
                 "appointment_type": appointment_type_id,
+                "pio_od": data.get("pio_od"),
+                "pio_oi": data.get("pio_oi"),
             },
         ).scalar_one()
         for extra in measures[1:]:

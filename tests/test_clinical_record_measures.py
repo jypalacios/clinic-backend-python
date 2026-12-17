@@ -80,16 +80,16 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                 "CREATE TABLE v_clinical_entries (id_entries integer, id_clinics integer, id_doctors integer, "
                 "id_entries_rectifica integer, fec_entrada text, motivo_consulta text, examen_fisico text, "
                 "diagnostico_texto text, plan text, formulacion text, notas text, peso real, talle real, "
-                "medico text, nom_espect text, codigo text, id_hc_medida integer)"
+                "pio_od real, pio_oi real, medico text, nom_espect text, codigo text, id_hc_medida integer)"
             ))
             db.execute(text(
                 "INSERT INTO v_clinical_entries VALUES "
                 "(1, 2, 3, NULL, '2026-01-01', 'Consulta', NULL, 'Texto libre', NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', 'A', 1), "
+                "NULL, NULL, 16.5, 17.0, 'Médico', 'Especialidad ', 'A', 1), "
                 "(1, 2, 3, NULL, '2026-01-01', 'Consulta', NULL, 'Texto libre', NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', 'B', 2), "
+                "NULL, NULL, 16.5, 17.0, 'Médico', 'Especialidad ', 'B', 2), "
                 "(2, 2, 3, NULL, '2026-01-02', 'Sin medidas', NULL, NULL, NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', NULL, NULL)"
+                "NULL, NULL, NULL, NULL, 'Médico', 'Especialidad ', NULL, NULL)"
             ))
             db.execute(text(
                 "CREATE TABLE clinical_entries (id_entries integer, id_appointments integer, "
@@ -109,6 +109,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             result = ClinicalRecordRepository(adapter).entries_by_id([1, 2])
             self.assertEqual(len(result), 2)
             self.assertEqual(result[1]["diagnostico"], "Texto libre")
+            self.assertEqual((result[1]["pio_od"], result[1]["pio_oi"]), (16.5, 17.0))
             self.assertEqual(result[1]["id_appointment"], 7)
             self.assertEqual(result[1]["id_tipo_appointment"], 3)
             self.assertEqual(result[2]["motivo_consulta"], "Sin medidas")
@@ -237,7 +238,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         db = Mock()
         db.execute.return_value.scalar_one.return_value = 19
         repo = ClinicalRecordRepository(db)
-        data = {"motivo_consulta": "Consulta", "medidas": [
+        data = {"motivo_consulta": "Consulta", "pio_od": 16.5, "pio_oi": 17.0, "medidas": [
             {"id_hc_detalle": 1, "detalle": "Primer hallazgo"},
             {"id_hc_detalle": 2, "detalle": "Segundo hallazgo"},
             {"id_hc_detalle": 3},
@@ -245,10 +246,11 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         self.assertEqual(repo.insert_entry(2, 3, 5, data, 4), 19)
         self.assertEqual(db.execute.call_count, 2)
         statement, first = db.execute.call_args_list[0].args
-        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle, :appointment, :appointment_type)", str(statement))
+        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle, :appointment, :appointment_type, :pio_od, :pio_oi)", str(statement))
         self.assertEqual((first["detalle_id"], first["detalle"], first["derecho"], first["izquierdo"]),
                          (1, "Primer hallazgo", None, None))
         self.assertEqual(first["rectifica"], 5)
+        self.assertEqual((first["pio_od"], first["pio_oi"]), (16.5, 17.0))
         statement, extra = db.execute.call_args_list[1].args
         self.assertIn("id_entries, detalle", str(statement))
         self.assertEqual(extra, {"detalle_id": 2, "detalle": "Segundo hallazgo", "derecho": None,
@@ -277,7 +279,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                 )
                 db.execute.assert_called_once()
                 statement, params = db.execute.call_args.args
-                self.assertIn(":detalle, :appointment, :appointment_type)", str(statement))
+                self.assertIn(":detalle, :appointment, :appointment_type, :pio_od, :pio_oi)", str(statement))
                 self.assertEqual(params["appointment"], appointment)
                 self.assertEqual(params["appointment_type"], appointment_type)
 

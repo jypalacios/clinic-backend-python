@@ -56,6 +56,8 @@ class ClinicalEntryCreate(BaseModel):
     notas: str | None = Field(default=None, max_length=20000)
     peso: float | None = Field(default=None, gt=0, le=1000)
     talle: float | None = Field(default=None, gt=0, le=300)
+    pio_od: float | None = Field(default=None, ge=0, le=100)
+    pio_oi: float | None = Field(default=None, ge=0, le=100)
     id_cups: list[int] = Field(default_factory=list)
     id_diags: list[int] = Field(default_factory=list)
     medidas: list[ClinicalMeasureIn] = Field(default_factory=list)
@@ -110,6 +112,8 @@ class ClinicalEntryOut(BaseModel):
     notas: str | None
     peso: float | None = None
     talle: float | None = None
+    pio_od: float | None = None
+    pio_oi: float | None = None
     medidas: list[ClinicalMeasureOut] = Field(default_factory=list)
     medico: str
     nom_espect: str
