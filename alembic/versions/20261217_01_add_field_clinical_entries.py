@@ -9,9 +9,9 @@ from typing import Sequence, Union
 from alembic import op
 
 revision = "20261217_01"
-down_revision: "20261215_06"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision = "20261215_06"
+branch_labels = None
+depends_on = None
 
 
 # Elimina TODAS las sobrecargas existentes del procedimiento (cualquier firma),
