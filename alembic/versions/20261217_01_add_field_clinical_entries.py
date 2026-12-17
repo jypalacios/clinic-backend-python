@@ -9,7 +9,7 @@ from typing import Sequence, Union
 from alembic import op
 
 revision = "20261217_01"
-down_revision: "20261215_02"
+down_revision: "20261215_06"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
