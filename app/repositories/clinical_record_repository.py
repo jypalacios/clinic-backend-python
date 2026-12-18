@@ -359,7 +359,7 @@ class ClinicalRecordRepository:
                     "trim(g.det_hcgeneral) AS general FROM cli_hc_detalle d "
                     "JOIN cli_hc_general g ON g.id_hcgeneral = d.id_hc_general "
                     f"{where_clause}"
-                    "ORDER BY g.det_hcgeneral, d.det_hc_general"
+                    "ORDER BY general, detalle, d.id_hc_detalle"
                 ),
                 params,
             ).mappings()
