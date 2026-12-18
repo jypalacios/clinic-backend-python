@@ -375,7 +375,14 @@ class ClinicalRecordRepository:
                 "trim(derecho) AS derecho, trim(izquierdo) AS izquierdo, "
                 "trim(det_derecho) AS det_derecho, trim(det_izquierdo) AS det_izquierdo, "
                 "trim(detalle) AS detalle "
-                "FROM v_clinical_entries_espect "
+                "FROM ("
+                "SELECT hm.id_entries, hm.id_hc_medida, hm.id_hc_detalle, "
+                "hd.det_hc_general AS detalle_medida, hg.det_hcgeneral AS det_hcgeneral, "
+                "hm.derecho, hm.izquierdo, hm.det_derecho, hm.det_izquierdo, hm.detalle "
+                "FROM cli_hc_medida hm "
+                "JOIN cli_hc_detalle hd ON hd.id_hc_detalle = hm.id_hc_detalle "
+                "JOIN cli_hc_general hg ON hg.id_hcgeneral = hd.id_hc_general"
+                ") medidas "
                 "WHERE id_entries = ANY(:ids) ORDER BY id_hc_medida"
             ),
             {"ids": entry_ids},

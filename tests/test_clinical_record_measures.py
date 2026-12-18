@@ -48,15 +48,29 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         with Session(engine) as db:
             db.execute(text(
-                "CREATE TABLE v_clinical_entries_espect (id_entries integer, id_hc_medida integer, "
-                "id_hc_detalle integer, detalle_medida text, det_hcgeneral text, derecho text, izquierdo text, "
+                "CREATE TABLE cli_hc_medida (id_entries integer, id_hc_medida integer, "
+                "id_hc_detalle integer, derecho text, izquierdo text, "
                 "det_derecho text, det_izquierdo text, detalle text)"
             ))
             db.execute(text(
-                "INSERT INTO v_clinical_entries_espect VALUES "
-                "(1, 7, 11, 'Detalle ', 'Visual ', '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
-                "(1, 7, 11, 'Detalle ', 'Visual ', '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
-                "(2, 8, 22, 'Otro', 'Otro', '2', NULL, NULL, NULL, NULL)"
+                "CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text)"
+            ))
+            db.execute(text(
+                "CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text)"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_medida VALUES "
+                "(1, 7, 11, '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
+                "(1, 7, 11, '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
+                "(2, 8, 22, '2', NULL, NULL, NULL, NULL)"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_detalle VALUES "
+                "(11, 1, 'Detalle '), (22, 2, 'Otro')"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_general VALUES "
+                "(1, 'Visual '), (2, 'Otro')"
             ))
 
             def execute_sqlite(statement, params):
