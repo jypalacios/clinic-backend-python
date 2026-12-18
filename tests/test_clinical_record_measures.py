@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -190,6 +190,26 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         )
         service.repo.list_measure_types.assert_called_once_with(10, 4)
 
+    def test_measure_validation_falls_back_to_specialty_when_type_has_no_associations(self):
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.list_measure_types.side_effect = [
+            [],
+            [{"id_hc_detalle": 22}],
+        ]
+        doctor = SimpleNamespace(id_espect=10, specialty=SimpleNamespace(nom_espect="Oftalmología"))
+
+        service._validate_measures(
+            ClinicalEntryCreate(motivo_consulta="Consulta", medidas=[{"id_hc_detalle": 22, "derecho": "1"}]),
+            doctor,
+            appointment_type_id=4,
+        )
+
+        self.assertEqual(
+            service.repo.list_measure_types.call_args_list,
+            [call(10, 4), call(10)],
+        )
+
     def test_measure_config_uses_the_owned_appointments_type(self):
         user = SimpleNamespace(id=1)
         doctor = SimpleNamespace(
@@ -208,6 +228,30 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         self.assertEqual(config["types"], [{"id_hc_detalle": 22}])
         service.repo.appointment_specialty.assert_called_once_with(7, 2)
         service.repo.list_measure_types.assert_called_once_with(10, 4)
+
+    def test_measure_config_falls_back_to_specialty_when_type_has_no_associations(self):
+        user = SimpleNamespace(id=1)
+        doctor = SimpleNamespace(
+            id_doctors=2,
+            id_espect=10,
+            specialty=SimpleNamespace(nom_espect="Oftalmología"),
+        )
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.get_doctor_for_user.return_value = doctor
+        service.repo.appointment_specialty.return_value = {"id_tipo_appointment": 4}
+        service.repo.list_measure_types.side_effect = [
+            [],
+            [{"id_hc_detalle": 21}, {"id_hc_detalle": 22}],
+        ]
+
+        config = service.measure_config(user, appointment_id=7)
+
+        self.assertEqual(config["types"], [{"id_hc_detalle": 21}, {"id_hc_detalle": 22}])
+        self.assertEqual(
+            service.repo.list_measure_types.call_args_list,
+            [call(10, 4), call(10)],
+        )
 
     def test_neurology_config_and_validation(self):
         user = SimpleNamespace(id=1)
