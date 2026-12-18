@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import TYPE_CHECKING
 
 from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.db.base import Base
 from app.models.document import Document
@@ -45,6 +46,14 @@ class Patient(Base):
     sexo: Mapped["Sexo"] = relationship(back_populates="patients")
     entidad: Mapped[CliEntidad | None] = relationship(lazy="joined")
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="patient")
+
+    @validates("fec_nacimiento")
+    def calculate_age(self, _key: str, birth_date: date) -> date:
+        today = datetime.now(ZoneInfo("America/Bogota")).date()
+        self.edad = today.year - birth_date.year - (
+            (today.month, today.day) < (birth_date.month, birth_date.day)
+        )
+        return birth_date
 
     @property
     def nom_entidad(self) -> str | None:
