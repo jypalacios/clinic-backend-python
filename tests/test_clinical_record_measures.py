@@ -23,14 +23,14 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             db.execute(text("CREATE TABLE cli_hc_appointment (id_hc_detalle integer, id_tipo_appointment integer)"))
             db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10), (2, 'Otro', 20)"))
             db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A'), (22, 2, 'Detalle B')"))
-            db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (22, 4)"))
+            db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (11, 3), (22, 4)"))
             repo = ClinicalRecordRepository(db)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10)], [11])
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(20)], [22])
             self.assertEqual(repo.list_measure_types(30), [])
             self.assertEqual(len(repo.list_measure_types()), 2)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 3)], [11])
-            self.assertEqual(repo.list_measure_types(10, 4), [])
+            self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 4)], [22])
         engine.dispose()
 
     def test_endpoint_uses_authenticated_doctor_specialty(self):

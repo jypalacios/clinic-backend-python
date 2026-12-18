@@ -340,9 +340,6 @@ class ClinicalRecordRepository:
     ) -> list[dict]:
         filters = []
         params = {}
-        if specialty_id is not None:
-            filters.append("g.id_espect = :specialty_id")
-            params["specialty_id"] = specialty_id
         if appointment_type_id is not None:
             filters.append(
                 "EXISTS (SELECT 1 FROM cli_hc_appointment hca "
@@ -350,12 +347,15 @@ class ClinicalRecordRepository:
                 "AND hca.id_tipo_appointment = :appointment_type_id)"
             )
             params["appointment_type_id"] = appointment_type_id
+        elif specialty_id is not None:
+            filters.append("g.id_espect = :specialty_id")
+            params["specialty_id"] = specialty_id
         where_clause = f"WHERE {' AND '.join(filters)} " if filters else ""
         return [
             dict(row)
             for row in self.db.execute(
                 text(
-                    "SELECT d.id_hc_detalle, d.id_hc_general, trim(d.det_hc_general) AS detalle, "
+                    "SELECT DISTINCT d.id_hc_detalle, d.id_hc_general, trim(d.det_hc_general) AS detalle, "
                     "trim(g.det_hcgeneral) AS general FROM cli_hc_detalle d "
                     "JOIN cli_hc_general g ON g.id_hcgeneral = d.id_hc_general "
                     f"{where_clause}"
