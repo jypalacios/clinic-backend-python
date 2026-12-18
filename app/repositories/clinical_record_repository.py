@@ -154,7 +154,8 @@ class ClinicalRecordRepository:
             text(
                 "SELECT DISTINCT id_entries, id_clinics, id_doctors, id_entries_rectifica, "
                 "fec_entrada, motivo_consulta, examen_fisico, diagnostico_texto AS diagnostico, "
-                "plan, formulacion, notas, peso, talle, medico, trim(nom_espect) AS nom_espect "
+                "plan, formulacion, notas, peso, talle, pio_od, pio_oi, "
+                "medico, trim(nom_espect) AS nom_espect "
                 "FROM v_clinical_entries WHERE id_entries = ANY(:ids)"
             ),
             {"ids": entry_ids},
@@ -291,7 +292,7 @@ class ClinicalRecordRepository:
                 "CALL sp_insertar_clinical_entry(NULL::bigint, :record, :doctor, :motivo, :examen, "
                 ":diag, :plan, :formulacion, :notas, :usuario, NULL::inet, :peso, :talle, "
                 ":detalle_id, :derecho, :izquierdo, :rectifica, NULL::text, NULL::text, :detalle, "
-                ":appointment, :appointment_type)"
+                ":appointment, :appointment_type, :pio_od, :pio_oi)"
             ),
             {
                 "record": record_id,
@@ -312,6 +313,8 @@ class ClinicalRecordRepository:
                 "rectifica": rectifies,
                 "appointment": appointment_id,
                 "appointment_type": appointment_type_id,
+                "pio_od": data.get("pio_od"),
+                "pio_oi": data.get("pio_oi"),
             },
         ).scalar_one()
         for extra in measures[1:]:
@@ -337,9 +340,6 @@ class ClinicalRecordRepository:
     ) -> list[dict]:
         filters = []
         params = {}
-        if specialty_id is not None:
-            filters.append("g.id_espect = :specialty_id")
-            params["specialty_id"] = specialty_id
         if appointment_type_id is not None:
             filters.append(
                 "EXISTS (SELECT 1 FROM cli_hc_appointment hca "
@@ -347,16 +347,19 @@ class ClinicalRecordRepository:
                 "AND hca.id_tipo_appointment = :appointment_type_id)"
             )
             params["appointment_type_id"] = appointment_type_id
+        elif specialty_id is not None:
+            filters.append("g.id_espect = :specialty_id")
+            params["specialty_id"] = specialty_id
         where_clause = f"WHERE {' AND '.join(filters)} " if filters else ""
         return [
             dict(row)
             for row in self.db.execute(
                 text(
-                    "SELECT d.id_hc_detalle, d.id_hc_general, trim(d.det_hc_general) AS detalle, "
+                    "SELECT DISTINCT d.id_hc_detalle, d.id_hc_general, trim(d.det_hc_general) AS detalle, "
                     "trim(g.det_hcgeneral) AS general FROM cli_hc_detalle d "
                     "JOIN cli_hc_general g ON g.id_hcgeneral = d.id_hc_general "
                     f"{where_clause}"
-                    "ORDER BY g.det_hcgeneral, d.det_hc_general"
+                    "ORDER BY general, detalle, d.id_hc_detalle"
                 ),
                 params,
             ).mappings()
@@ -372,7 +375,14 @@ class ClinicalRecordRepository:
                 "trim(derecho) AS derecho, trim(izquierdo) AS izquierdo, "
                 "trim(det_derecho) AS det_derecho, trim(det_izquierdo) AS det_izquierdo, "
                 "trim(detalle) AS detalle "
-                "FROM v_clinical_entries_espect "
+                "FROM ("
+                "SELECT hm.id_entries, hm.id_hc_medida, hm.id_hc_detalle, "
+                "hd.det_hc_general AS detalle_medida, hg.det_hcgeneral AS det_hcgeneral, "
+                "hm.derecho, hm.izquierdo, hm.det_derecho, hm.det_izquierdo, hm.detalle "
+                "FROM cli_hc_medida hm "
+                "JOIN cli_hc_detalle hd ON hd.id_hc_detalle = hm.id_hc_detalle "
+                "JOIN cli_hc_general hg ON hg.id_hcgeneral = hd.id_hc_general"
+                ") medidas "
                 "WHERE id_entries = ANY(:ids) ORDER BY id_hc_medida"
             ),
             {"ids": entry_ids},

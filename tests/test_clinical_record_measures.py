@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
@@ -23,14 +23,14 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             db.execute(text("CREATE TABLE cli_hc_appointment (id_hc_detalle integer, id_tipo_appointment integer)"))
             db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10), (2, 'Otro', 20)"))
             db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A'), (22, 2, 'Detalle B')"))
-            db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (22, 4)"))
+            db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (11, 3), (22, 4)"))
             repo = ClinicalRecordRepository(db)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10)], [11])
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(20)], [22])
             self.assertEqual(repo.list_measure_types(30), [])
             self.assertEqual(len(repo.list_measure_types()), 2)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 3)], [11])
-            self.assertEqual(repo.list_measure_types(10, 4), [])
+            self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 4)], [22])
         engine.dispose()
 
     def test_endpoint_uses_authenticated_doctor_specialty(self):
@@ -48,15 +48,29 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         engine = create_engine("sqlite://")
         with Session(engine) as db:
             db.execute(text(
-                "CREATE TABLE v_clinical_entries_espect (id_entries integer, id_hc_medida integer, "
-                "id_hc_detalle integer, detalle_medida text, det_hcgeneral text, derecho text, izquierdo text, "
+                "CREATE TABLE cli_hc_medida (id_entries integer, id_hc_medida integer, "
+                "id_hc_detalle integer, derecho text, izquierdo text, "
                 "det_derecho text, det_izquierdo text, detalle text)"
             ))
             db.execute(text(
-                "INSERT INTO v_clinical_entries_espect VALUES "
-                "(1, 7, 11, 'Detalle ', 'Visual ', '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
-                "(1, 7, 11, 'Detalle ', 'Visual ', '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
-                "(2, 8, 22, 'Otro', 'Otro', '2', NULL, NULL, NULL, NULL)"
+                "CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text)"
+            ))
+            db.execute(text(
+                "CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text)"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_medida VALUES "
+                "(1, 7, 11, '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
+                "(1, 7, 11, '1 ', NULL, 'OD ', 'OI ', 'Adicional '), "
+                "(2, 8, 22, '2', NULL, NULL, NULL, NULL)"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_detalle VALUES "
+                "(11, 1, 'Detalle '), (22, 2, 'Otro')"
+            ))
+            db.execute(text(
+                "INSERT INTO cli_hc_general VALUES "
+                "(1, 'Visual '), (2, 'Otro')"
             ))
 
             def execute_sqlite(statement, params):
@@ -80,16 +94,16 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                 "CREATE TABLE v_clinical_entries (id_entries integer, id_clinics integer, id_doctors integer, "
                 "id_entries_rectifica integer, fec_entrada text, motivo_consulta text, examen_fisico text, "
                 "diagnostico_texto text, plan text, formulacion text, notas text, peso real, talle real, "
-                "medico text, nom_espect text, codigo text, id_hc_medida integer)"
+                "pio_od real, pio_oi real, medico text, nom_espect text, codigo text, id_hc_medida integer)"
             ))
             db.execute(text(
                 "INSERT INTO v_clinical_entries VALUES "
                 "(1, 2, 3, NULL, '2026-01-01', 'Consulta', NULL, 'Texto libre', NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', 'A', 1), "
+                "NULL, NULL, 16.5, 17.0, 'Médico', 'Especialidad ', 'A', 1), "
                 "(1, 2, 3, NULL, '2026-01-01', 'Consulta', NULL, 'Texto libre', NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', 'B', 2), "
+                "NULL, NULL, 16.5, 17.0, 'Médico', 'Especialidad ', 'B', 2), "
                 "(2, 2, 3, NULL, '2026-01-02', 'Sin medidas', NULL, NULL, NULL, NULL, NULL, "
-                "NULL, NULL, 'Médico', 'Especialidad ', NULL, NULL)"
+                "NULL, NULL, NULL, NULL, 'Médico', 'Especialidad ', NULL, NULL)"
             ))
             db.execute(text(
                 "CREATE TABLE clinical_entries (id_entries integer, id_appointments integer, "
@@ -109,6 +123,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             result = ClinicalRecordRepository(adapter).entries_by_id([1, 2])
             self.assertEqual(len(result), 2)
             self.assertEqual(result[1]["diagnostico"], "Texto libre")
+            self.assertEqual((result[1]["pio_od"], result[1]["pio_oi"]), (16.5, 17.0))
             self.assertEqual(result[1]["id_appointment"], 7)
             self.assertEqual(result[1]["id_tipo_appointment"], 3)
             self.assertEqual(result[2]["motivo_consulta"], "Sin medidas")
@@ -189,6 +204,26 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         )
         service.repo.list_measure_types.assert_called_once_with(10, 4)
 
+    def test_measure_validation_falls_back_to_specialty_when_type_has_no_associations(self):
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.list_measure_types.side_effect = [
+            [],
+            [{"id_hc_detalle": 22}],
+        ]
+        doctor = SimpleNamespace(id_espect=10, specialty=SimpleNamespace(nom_espect="Oftalmología"))
+
+        service._validate_measures(
+            ClinicalEntryCreate(motivo_consulta="Consulta", medidas=[{"id_hc_detalle": 22, "derecho": "1"}]),
+            doctor,
+            appointment_type_id=4,
+        )
+
+        self.assertEqual(
+            service.repo.list_measure_types.call_args_list,
+            [call(10, 4), call(10)],
+        )
+
     def test_measure_config_uses_the_owned_appointments_type(self):
         user = SimpleNamespace(id=1)
         doctor = SimpleNamespace(
@@ -207,6 +242,30 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         self.assertEqual(config["types"], [{"id_hc_detalle": 22}])
         service.repo.appointment_specialty.assert_called_once_with(7, 2)
         service.repo.list_measure_types.assert_called_once_with(10, 4)
+
+    def test_measure_config_falls_back_to_specialty_when_type_has_no_associations(self):
+        user = SimpleNamespace(id=1)
+        doctor = SimpleNamespace(
+            id_doctors=2,
+            id_espect=10,
+            specialty=SimpleNamespace(nom_espect="Oftalmología"),
+        )
+        service = ClinicalRecordService(Mock())
+        service.repo = Mock()
+        service.repo.get_doctor_for_user.return_value = doctor
+        service.repo.appointment_specialty.return_value = {"id_tipo_appointment": 4}
+        service.repo.list_measure_types.side_effect = [
+            [],
+            [{"id_hc_detalle": 21}, {"id_hc_detalle": 22}],
+        ]
+
+        config = service.measure_config(user, appointment_id=7)
+
+        self.assertEqual(config["types"], [{"id_hc_detalle": 21}, {"id_hc_detalle": 22}])
+        self.assertEqual(
+            service.repo.list_measure_types.call_args_list,
+            [call(10, 4), call(10)],
+        )
 
     def test_neurology_config_and_validation(self):
         user = SimpleNamespace(id=1)
@@ -237,7 +296,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         db = Mock()
         db.execute.return_value.scalar_one.return_value = 19
         repo = ClinicalRecordRepository(db)
-        data = {"motivo_consulta": "Consulta", "medidas": [
+        data = {"motivo_consulta": "Consulta", "pio_od": 16.5, "pio_oi": 17.0, "medidas": [
             {"id_hc_detalle": 1, "detalle": "Primer hallazgo"},
             {"id_hc_detalle": 2, "detalle": "Segundo hallazgo"},
             {"id_hc_detalle": 3},
@@ -245,10 +304,11 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         self.assertEqual(repo.insert_entry(2, 3, 5, data, 4), 19)
         self.assertEqual(db.execute.call_count, 2)
         statement, first = db.execute.call_args_list[0].args
-        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle, :appointment, :appointment_type)", str(statement))
+        self.assertIn(":rectifica, NULL::text, NULL::text, :detalle, :appointment, :appointment_type, :pio_od, :pio_oi)", str(statement))
         self.assertEqual((first["detalle_id"], first["detalle"], first["derecho"], first["izquierdo"]),
                          (1, "Primer hallazgo", None, None))
         self.assertEqual(first["rectifica"], 5)
+        self.assertEqual((first["pio_od"], first["pio_oi"]), (16.5, 17.0))
         statement, extra = db.execute.call_args_list[1].args
         self.assertIn("id_entries, detalle", str(statement))
         self.assertEqual(extra, {"detalle_id": 2, "detalle": "Segundo hallazgo", "derecho": None,
@@ -277,7 +337,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                 )
                 db.execute.assert_called_once()
                 statement, params = db.execute.call_args.args
-                self.assertIn(":detalle, :appointment, :appointment_type)", str(statement))
+                self.assertIn(":detalle, :appointment, :appointment_type, :pio_od, :pio_oi)", str(statement))
                 self.assertEqual(params["appointment"], appointment)
                 self.assertEqual(params["appointment_type"], appointment_type)
 

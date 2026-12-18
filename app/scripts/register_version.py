@@ -89,12 +89,12 @@ AUDIT_SQL = """
     values (
         'APP_VERSION_CHANGED',
         jsonb_build_object(
-            'environment', %s,
-            'previous_version', %s,
-            'previous_commit_sha', %s,
-            'new_version', %s,
-            'new_commit_sha', %s,
-            'deployed_by', %s
+            'environment', %s::text,
+            'previous_version', %s::text,
+            'previous_commit_sha', %s::text,
+            'new_version', %s::text,
+            'new_commit_sha', %s::text,
+            'deployed_by', %s::text
         )
     )
 """

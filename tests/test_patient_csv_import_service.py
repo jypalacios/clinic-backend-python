@@ -155,6 +155,7 @@ class PatientCSVImportServiceTests(unittest.TestCase):
         self.assertEqual(service.repo.imported_by, 7)
         self.assertEqual(service.repo.imported[0].ced_patients, "12345")
         self.assertEqual(service.repo.imported[0].id_documents, 1)
+        self.assertIsInstance(service.repo.imported[0].edad, int)
 
     def test_repository_commits_import_and_audit_together(self):
         db = MagicMock()

@@ -3,6 +3,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from app.main import app as api_app
+from app.models.patient import Patient
 from app.schemas.patient_schema import PatientCreate
 from app.services.patient_service import PatientService
 
@@ -70,6 +71,20 @@ class PatientServiceTests(unittest.TestCase):
         service = self.make_service(None)
 
         self.assertIsNone(service.update_patient(4, make_update_data()))
+
+    def test_patient_model_calculates_age_when_birth_date_is_assigned(self):
+        patient = Patient(
+            ced_patients="12345",
+            id_documents=1,
+            nom_patients="Ana",
+            ape_patients="Perez",
+            fec_nacimiento=date(1990, 12, 31),
+            id_sexo=2,
+        )
+
+        today = date.today()
+        expected = today.year - 1990 - ((today.month, today.day) < (12, 31))
+        self.assertEqual(patient.edad, expected)
 
     def test_update_endpoint_is_registered(self):
         update_routes = [

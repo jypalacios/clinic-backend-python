@@ -234,9 +234,12 @@ class ClinicalRecordService:
             if appointment is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cita no disponible")
             appointment_type_id = appointment["id_tipo_appointment"] or 0
+        types = self.repo.list_measure_types(doctor.id_espect, appointment_type_id)
+        if appointment_type_id not in (None, 0) and not types:
+            types = self.repo.list_measure_types(doctor.id_espect)
         return {
             "mode": self._measure_mode(doctor.specialty.nom_espect),
-            "types": self.repo.list_measure_types(doctor.id_espect, appointment_type_id),
+            "types": types,
         }
 
     def _validate_entry_appointment(
@@ -270,10 +273,10 @@ class ClinicalRecordService:
     ) -> None:
         if not data.medidas:
             return
-        valid = {
-            item["id_hc_detalle"]
-            for item in self.repo.list_measure_types(doctor.id_espect, appointment_type_id)
-        }
+        types = self.repo.list_measure_types(doctor.id_espect, appointment_type_id)
+        if appointment_type_id not in (None, 0) and not types:
+            types = self.repo.list_measure_types(doctor.id_espect)
+        valid = {item["id_hc_detalle"] for item in types}
         if any(measure.id_hc_detalle not in valid for measure in data.medidas):
             raise ValueError("Una o más medidas no corresponden a la especialidad o al tipo de cita")
         if self._measure_mode(doctor.specialty.nom_espect) == "detalle" and any(

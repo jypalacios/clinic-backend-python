@@ -52,6 +52,8 @@ class ClinicalEntry(Base):
     notas: Mapped[str | None] = mapped_column(Text)
     peso: Mapped[float | None] = mapped_column(Float)
     talle: Mapped[float | None] = mapped_column(Float)
+    pio_od: Mapped[float | None] = mapped_column(Float)
+    pio_oi: Mapped[float | None] = mapped_column(Float)
 
     record: Mapped[ClinicalRecord] = relationship(back_populates="entries")
     doctor: Mapped["Doctor"] = relationship()

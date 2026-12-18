@@ -10,8 +10,8 @@ echo " INICIANDO BACKEND PYTHON"
 echo " Ambiente: ${APP_ENV:-?}"
 echo "========================================"
 
-# 1) Código: consulta la rama definida en .env (GITHUB_BRANCH) y actualiza
-"${SCRIPT_DIR}/sync_repo.sh"
+# 1) Código: consulta la rama definida en .env (GITHUB_BRANCH) y actualiza rev
+sh "${SCRIPT_DIR}/sync_repo.sh"
 
 cd "${REPO_DIR}"
 
