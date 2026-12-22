@@ -144,8 +144,8 @@ $$;
 #    quedan con NULL, por lo que un JOIN interno las ocultaria.
 V_CLI_HC_GENERAL = r"""
 CREATE VIEW public.v_cli_hc_general AS
-SELECT hg.id_hc_general AS id_hcgeneral,
-       hg.det_hc_general AS det_hcgeneral,
+SELECT hg.id_hcgeneral AS id_hcgeneral,
+       hg.det_hcgeneral AS det_hcgeneral,
        hg.activo,
        hg.usu_creacion,
        hg.fec_creacion,
