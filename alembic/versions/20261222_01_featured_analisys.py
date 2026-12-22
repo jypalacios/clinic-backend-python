@@ -172,7 +172,7 @@ SELECT hd.id_hc_detalle,
        u.usuario AS usuario_creacion,
        u_mod.usuario AS usuario_modificacion
   FROM public.cli_hc_detalle hd
-  JOIN public.cli_hc_general hg ON hg.id_hc_general = hd.id_hc_general
+  JOIN public.cli_hc_general hg ON hg.id_hcgeneral = hd.id_hc_general
   LEFT JOIN public.users u ON u.id = hd.usu_creacion
   LEFT JOIN public.users u_mod ON u_mod.id = hd.usu_modificacion
 """
