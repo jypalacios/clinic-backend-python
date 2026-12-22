@@ -162,7 +162,7 @@ V_CLI_HC_DETALLE = r"""
 CREATE VIEW public.v_cli_hc_detalle AS
 SELECT hd.id_hc_detalle,
        hd.id_hc_general,
-       hg.det_hc_general AS det_hcgeneral,
+       hg.det_hcgeneral AS det_hcgeneral,
        hd.det_hc_general AS detalle_medida,
        hd.activo,
        hd.usu_creacion,
