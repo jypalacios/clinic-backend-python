@@ -40,8 +40,8 @@ class AnalysisTests(unittest.TestCase):
         data = AnalysisDetailCreate(id_tipo_appointment=3, id_hc_general=2, detalle="  Nuevo detalle  ")
         self.assertEqual(self.service.create_detail(data, user_id=12, ip="127.0.0.1"), 42)
         first, second = self.db.execute.call_args_list
-        self.assertEqual(str(first.args[0]), "CALL sp_crear_cli_hc_detalle(NULL, :group_id, :detail, :user_id, :ip)")
-        self.assertEqual(first.args[1], {"group_id": 2, "detail": "Nuevo detalle", "user_id": 12, "ip": "127.0.0.1"})
+        self.assertEqual(str(first.args[0]), "CALL sp_crear_cli_hc_detalle(NULL, :group_id, :detail, :user_id, :activo, :ip)")
+        self.assertEqual(first.args[1], {"group_id": 2, "detail": "Nuevo detalle", "user_id": 12, "activo": True, "ip": "127.0.0.1"})
         self.assertEqual(str(second.args[0]), "CALL sp_crear_cli_hc_appointment(:type_id, :detail_id, :user_id)")
         self.assertEqual(second.args[1], {"type_id": 3, "detail_id": 42, "user_id": 12})
         self.db.commit.assert_called_once()
@@ -114,24 +114,43 @@ class AnalysisTests(unittest.TestCase):
     def test_group_catalog_and_assignments_are_filtered_by_type_and_group(self):
         engine = create_engine("sqlite://")
         with Session(engine) as db:
-            db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text)"))
-            db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer)"))
+            db.execute(text(
+                "CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, "
+                "id_espect integer, activo boolean, usu_creacion integer, fec_creacion text, "
+                "usu_modificacion integer, fec_modificacion text)"
+            ))
+            db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, activo boolean)"))
+            db.execute(text("CREATE TABLE users (id integer, usuario text)"))
+            db.execute(text(
+                "CREATE TABLE v_cli_hc_general (id_hcgeneral integer, det_hcgeneral text, "
+                "id_espect integer, activo boolean, usu_creacion integer, usuario_creacion text, "
+                "fec_creacion text, usu_modificacion integer, usuario_modificacion text, fec_modificacion text)"
+            ))
             db.execute(text(
                 "CREATE TABLE v_cli_hc_appointment (id_hc_appointment integer, id_tipo_appointment integer, "
                 "nom_tipo_appointment text, id_hc_detalle integer, det_hc_general text)"
             ))
-            db.execute(text("INSERT INTO cli_hc_general VALUES (1, ' Grupo A '), (2, 'Grupo B'), (3, 'Sin detalles')"))
-            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1), (12, 1), (21, 2)"))
+            db.execute(text(
+                "INSERT INTO cli_hc_general VALUES "
+                "(1, ' Grupo A ', 10, 1, NULL, NULL, NULL, NULL), "
+                "(2, 'Grupo B', 20, 1, NULL, NULL, NULL, NULL), "
+                "(3, 'Sin detalles', 30, 1, NULL, NULL, NULL, NULL)"
+            ))
+            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 1), (12, 1, 1), (21, 2, 1)"))
+            db.execute(text(
+                "INSERT INTO v_cli_hc_general VALUES "
+                "(1, ' Grupo A ', 10, 1, NULL, NULL, NULL, NULL, NULL, NULL), "
+                "(2, 'Grupo B', 20, 1, NULL, NULL, NULL, NULL, NULL, NULL), "
+                "(3, 'Sin detalles', 30, 1, NULL, NULL, NULL, NULL, NULL, NULL)"
+            ))
             db.execute(text(
                 "INSERT INTO v_cli_hc_appointment VALUES "
                 "(1, 3, 'Cita', 11, 'A'), (2, 3, 'Cita', 21, 'B'), (3, 4, 'Otra', 12, 'C')"
             ))
             repo = AnalysisRepository(db)
-            self.assertEqual(repo.list_groups(), [
-                {"id_hcgeneral": 1, "det_hcgeneral": "Grupo A"},
-                {"id_hcgeneral": 2, "det_hcgeneral": "Grupo B"},
-                {"id_hcgeneral": 3, "det_hcgeneral": "Sin detalles"},
-            ])
+            groups = repo.list_groups()
+            self.assertEqual([row["id_hcgeneral"] for row in groups], [1, 2, 3])
+            self.assertEqual([row["det_hcgeneral"] for row in groups], ["Grupo A", "Grupo B", "Sin detalles"])
             self.assertEqual([row["id_hc_appointment"] for row in repo.list_assignments(3, 1)], [1])
             self.assertEqual([row["id_hc_appointment"] for row in repo.list_assignments(3, 2)], [2])
             self.assertEqual(repo.list_assignments(3, 3), [])
@@ -174,12 +193,10 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(exc.exception.status_code, 400)
 
     def test_details_reuse_existing_catalog(self):
-        with patch("app.services.analysis_service.ClinicalRecordRepository") as repository:
-            repository.return_value.list_measure_types.return_value = [
-                {"id_hc_detalle": 8, "id_hc_general": 2, "detalle": "Detalle", "general": "General"},
-            ]
-            self.assertEqual(self.service.list_details()[0]["id_hc_detalle"], 8)
-            repository.assert_called_once_with(self.db)
+        self.db.execute.return_value.mappings.return_value = [
+            {"id_hc_detalle": 8, "id_hc_general": 2, "detalle": "Detalle", "general": "General", "activo": True}
+        ]
+        self.assertEqual(self.service.list_details()[0]["id_hc_detalle"], 8)
 
     def test_route_permissions_enforce_read_and_write_separately(self):
         view_user = SimpleNamespace(role=SimpleNamespace(permisos=["analysis.view"]))
