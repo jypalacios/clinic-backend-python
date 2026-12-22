@@ -53,11 +53,15 @@ class AnalysisRepository:
             dict(row)
             for row in self.db.execute(
                 text(
-                    "SELECT id_hc_detalle, id_hc_general, trim(det_hcgeneral) AS general, "
-                    "trim(detalle_medida) AS detalle, activo, usu_creacion, usuario_creacion, "
-                    "fec_creacion, usu_modificacion, usuario_modificacion, fec_modificacion "
-                    "FROM v_cli_hc_detalle "
-                    "ORDER BY general, detalle, id_hc_detalle"
+                    "SELECT hd.id_hc_detalle, hd.id_hc_general, "
+                    "trim(hg.det_hcgeneral) AS general, trim(hd.det_hc_general) AS detalle, "
+                    "hd.activo, hd.usu_creacion, u.usuario AS usuario_creacion, hd.fec_creacion, "
+                    "hd.usu_modificacion, u_mod.usuario AS usuario_modificacion, hd.fec_modificacion "
+                    "FROM cli_hc_detalle hd "
+                    "JOIN cli_hc_general hg ON hg.id_hcgeneral = hd.id_hc_general "
+                    "LEFT JOIN users u ON u.id = hd.usu_creacion "
+                    "LEFT JOIN users u_mod ON u_mod.id = hd.usu_modificacion "
+                    "ORDER BY general, detalle, hd.id_hc_detalle"
                 )
             ).mappings()
         ]
@@ -65,10 +69,15 @@ class AnalysisRepository:
     def get_detail(self, detail_id: int) -> dict | None:
         row = self.db.execute(
             text(
-                "SELECT id_hc_detalle, id_hc_general, trim(det_hcgeneral) AS general, "
-                "trim(detalle_medida) AS detalle, activo, usu_creacion, usuario_creacion, "
-                "fec_creacion, usu_modificacion, usuario_modificacion, fec_modificacion "
-                "FROM v_cli_hc_detalle WHERE id_hc_detalle = :id"
+                "SELECT hd.id_hc_detalle, hd.id_hc_general, "
+                "trim(hg.det_hcgeneral) AS general, trim(hd.det_hc_general) AS detalle, "
+                "hd.activo, hd.usu_creacion, u.usuario AS usuario_creacion, hd.fec_creacion, "
+                "hd.usu_modificacion, u_mod.usuario AS usuario_modificacion, hd.fec_modificacion "
+                "FROM cli_hc_detalle hd "
+                "JOIN cli_hc_general hg ON hg.id_hcgeneral = hd.id_hc_general "
+                "LEFT JOIN users u ON u.id = hd.usu_creacion "
+                "LEFT JOIN users u_mod ON u_mod.id = hd.usu_modificacion "
+                "WHERE hd.id_hc_detalle = :id"
             ),
             {"id": detail_id},
         ).mappings().first()

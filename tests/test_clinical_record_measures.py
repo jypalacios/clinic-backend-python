@@ -31,6 +31,11 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             self.assertEqual(len(repo.list_measure_types()), 2)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 3)], [11])
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 4)], [22])
+            db.execute(text("UPDATE cli_hc_detalle SET activo = 0 WHERE id_hc_detalle = 11"))
+            self.assertEqual(repo.list_measure_types(10), [])
+            db.execute(text("UPDATE cli_hc_detalle SET activo = 1 WHERE id_hc_detalle = 11"))
+            db.execute(text("UPDATE cli_hc_general SET activo = 0 WHERE id_hcgeneral = 1"))
+            self.assertEqual(repo.list_measure_types(10), [])
         engine.dispose()
 
     def test_endpoint_uses_authenticated_doctor_specialty(self):
