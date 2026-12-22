@@ -114,8 +114,13 @@ class AnalysisTests(unittest.TestCase):
     def test_group_catalog_and_assignments_are_filtered_by_type_and_group(self):
         engine = create_engine("sqlite://")
         with Session(engine) as db:
-            db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, activo boolean)"))
+            db.execute(text(
+                "CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, "
+                "id_espect integer, activo boolean, usu_creacion integer, fec_creacion text, "
+                "usu_modificacion integer, fec_modificacion text)"
+            ))
             db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, activo boolean)"))
+            db.execute(text("CREATE TABLE users (id integer, usuario text)"))
             db.execute(text(
                 "CREATE TABLE v_cli_hc_general (id_hcgeneral integer, det_hcgeneral text, "
                 "id_espect integer, activo boolean, usu_creacion integer, usuario_creacion text, "
@@ -125,7 +130,12 @@ class AnalysisTests(unittest.TestCase):
                 "CREATE TABLE v_cli_hc_appointment (id_hc_appointment integer, id_tipo_appointment integer, "
                 "nom_tipo_appointment text, id_hc_detalle integer, det_hc_general text)"
             ))
-            db.execute(text("INSERT INTO cli_hc_general VALUES (1, ' Grupo A ', 1), (2, 'Grupo B', 1), (3, 'Sin detalles', 1)"))
+            db.execute(text(
+                "INSERT INTO cli_hc_general VALUES "
+                "(1, ' Grupo A ', 10, 1, NULL, NULL, NULL, NULL), "
+                "(2, 'Grupo B', 20, 1, NULL, NULL, NULL, NULL), "
+                "(3, 'Sin detalles', 30, 1, NULL, NULL, NULL, NULL)"
+            ))
             db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 1), (12, 1, 1), (21, 2, 1)"))
             db.execute(text(
                 "INSERT INTO v_cli_hc_general VALUES "

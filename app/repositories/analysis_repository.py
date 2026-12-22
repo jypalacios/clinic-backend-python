@@ -22,10 +22,13 @@ class AnalysisRepository:
             dict(row)
             for row in self.db.execute(
                 text(
-                    "SELECT id_hcgeneral, trim(det_hcgeneral) AS det_hcgeneral, id_espect, activo, "
-                    "usu_creacion, usuario_creacion, fec_creacion, usu_modificacion, "
-                    "usuario_modificacion, fec_modificacion "
-                    "FROM v_cli_hc_general ORDER BY det_hcgeneral, id_hcgeneral"
+                    "SELECT hg.id_hcgeneral, trim(hg.det_hcgeneral) AS det_hcgeneral, hg.id_espect, "
+                    "hg.activo, hg.usu_creacion, u.usuario AS usuario_creacion, hg.fec_creacion, "
+                    "hg.usu_modificacion, u_mod.usuario AS usuario_modificacion, hg.fec_modificacion "
+                    "FROM cli_hc_general hg "
+                    "LEFT JOIN users u ON u.id = hg.usu_creacion "
+                    "LEFT JOIN users u_mod ON u_mod.id = hg.usu_modificacion "
+                    "ORDER BY det_hcgeneral, hg.id_hcgeneral"
                 )
             ).mappings()
         ]
@@ -33,10 +36,13 @@ class AnalysisRepository:
     def get_group(self, group_id: int) -> dict | None:
         row = self.db.execute(
             text(
-                "SELECT id_hcgeneral, trim(det_hcgeneral) AS det_hcgeneral, id_espect, activo, "
-                "usu_creacion, usuario_creacion, fec_creacion, usu_modificacion, "
-                "usuario_modificacion, fec_modificacion "
-                "FROM v_cli_hc_general WHERE id_hcgeneral = :id"
+                "SELECT hg.id_hcgeneral, trim(hg.det_hcgeneral) AS det_hcgeneral, hg.id_espect, "
+                "hg.activo, hg.usu_creacion, u.usuario AS usuario_creacion, hg.fec_creacion, "
+                "hg.usu_modificacion, u_mod.usuario AS usuario_modificacion, hg.fec_modificacion "
+                "FROM cli_hc_general hg "
+                "LEFT JOIN users u ON u.id = hg.usu_creacion "
+                "LEFT JOIN users u_mod ON u_mod.id = hg.usu_modificacion "
+                "WHERE hg.id_hcgeneral = :id"
             ),
             {"id": group_id},
         ).mappings().first()
