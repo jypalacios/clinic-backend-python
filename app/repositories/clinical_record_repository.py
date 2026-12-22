@@ -340,8 +340,6 @@ class ClinicalRecordRepository:
     ) -> list[dict]:
         filters = []
         params = {}
-        filters.append("d.activo")
-        filters.append("g.activo")
         if appointment_type_id is not None:
             filters.append(
                 "EXISTS (SELECT 1 FROM cli_hc_appointment hca "

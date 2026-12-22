@@ -21,8 +21,8 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, id_espect integer, activo boolean)"))
             db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text, activo boolean)"))
             db.execute(text("CREATE TABLE cli_hc_appointment (id_hc_detalle integer, id_tipo_appointment integer)"))
-            db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10, 1), (2, 'Otro', 20, 1)"))
-            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A', 1), (22, 2, 'Detalle B', 1)"))
+            db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10), (2, 'Otro', 20)"))
+            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A'), (22, 2, 'Detalle B')"))
             db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (11, 3), (22, 4)"))
             repo = ClinicalRecordRepository(db)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10)], [11])
@@ -31,11 +31,6 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             self.assertEqual(len(repo.list_measure_types()), 2)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 3)], [11])
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10, 4)], [22])
-            db.execute(text("UPDATE cli_hc_detalle SET activo = 0 WHERE id_hc_detalle = 11"))
-            self.assertEqual(repo.list_measure_types(10), [])
-            db.execute(text("UPDATE cli_hc_detalle SET activo = 1 WHERE id_hc_detalle = 11"))
-            db.execute(text("UPDATE cli_hc_general SET activo = 0 WHERE id_hcgeneral = 1"))
-            self.assertEqual(repo.list_measure_types(10), [])
         engine.dispose()
 
     def test_endpoint_uses_authenticated_doctor_specialty(self):
