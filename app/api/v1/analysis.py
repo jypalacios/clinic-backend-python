@@ -6,7 +6,8 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.analysis_schema import (
     AnalysisAssignment, AnalysisAssignmentOut, AnalysisDetailCreate, AnalysisDetailCreated,
-    AnalysisDetailOut, AnalysisGroupOut, AppointmentTypeOut,
+    AnalysisDetailOut, AnalysisDetailUpdate, AnalysisGroupCreate, AnalysisGroupOut,
+    AnalysisGroupUpdate, AppointmentTypeOut,
 )
 from app.services.analysis_service import AnalysisNotFoundError, AnalysisService
 
@@ -37,6 +38,41 @@ def list_groups(
     return AnalysisService(db).list_groups()
 
 
+@router.post("/groups", response_model=AnalysisGroupOut, status_code=status.HTTP_201_CREATED)
+def create_group(
+    data: AnalysisGroupCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("analysis.manage")),
+):
+    try:
+        return AnalysisService(db).create_group(data, user.id, request.client.host if request.client else None)
+    except AnalysisNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.put("/groups/{group_id}", response_model=AnalysisGroupOut)
+def update_group(
+    group_id: int,
+    data: AnalysisGroupUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("analysis.manage")),
+):
+    if group_id <= 0:
+        raise HTTPException(status_code=422, detail="El identificador debe ser positivo.")
+    try:
+        return AnalysisService(db).update_group(
+            group_id, data, user.id, request.client.host if request.client else None
+        )
+    except AnalysisNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("/assignments", response_model=list[AnalysisAssignmentOut])
 def list_assignments(
     type_id: int = Query(gt=0),
@@ -59,6 +95,26 @@ def create_detail(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"id_hc_detalle": detail_id}
+
+
+@router.put("/details/{detail_id}", response_model=AnalysisDetailOut)
+def update_detail(
+    detail_id: int,
+    data: AnalysisDetailUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permissions("analysis.manage")),
+):
+    if detail_id <= 0:
+        raise HTTPException(status_code=422, detail="El identificador debe ser positivo.")
+    try:
+        return AnalysisService(db).update_detail(
+            detail_id, data, user.id, request.client.host if request.client else None
+        )
+    except AnalysisNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/assignments", status_code=status.HTTP_201_CREATED)

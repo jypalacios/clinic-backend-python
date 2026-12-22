@@ -55,9 +55,9 @@ CREATE OR REPLACE PROCEDURE public.sp_crear_cli_hc_general(
 )
 LANGUAGE plpgsql AS $$
 BEGIN
-    INSERT INTO cli_hc_general (det_hc_general, id_espect, activo, usu_creacion, fec_creacion)
+    INSERT INTO cli_hc_general (det_hcgeneral, id_espect, activo, usu_creacion, fec_creacion)
     VALUES (trim(p_det_hcgeneral), p_id_espect, COALESCE(p_activo, TRUE), p_usu_creacion, now())
-    RETURNING id_hc_general INTO p_idgeneral;
+    RETURNING id_hcgeneral INTO p_idgeneral;
 
     CALL sp_registrar_auditoria(p_usu_creacion, 'CREATE_CLI_HC_GENERAL',
          jsonb_build_object('id_hc_general', p_idgeneral, 'det_hc_general', p_det_hcgeneral), p_ip);
@@ -77,12 +77,12 @@ CREATE OR REPLACE PROCEDURE public.sp_actualizar_cli_hc_general(
 LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE cli_hc_general
-       SET det_hc_general = COALESCE(trim(p_det_hcgeneral), det_hc_general),
+       SET det_hcgeneral = COALESCE(trim(p_det_hcgeneral), det_hcgeneral),
            id_espect = COALESCE(p_id_espect, id_espect),
            activo = COALESCE(p_activo, activo),
            usu_modificacion = p_usu_modificacion,
            fec_modificacion = now()
-     WHERE id_hc_general = p_idgeneral;
+     WHERE id_hcgeneral = p_idgeneral;
 
     CALL sp_registrar_auditoria(p_usu_modificacion, 'UPDATE_CLI_HC_GENERAL',
          jsonb_build_object('id_hc_general', p_idgeneral, 'det_hc_general', p_det_hcgeneral), p_ip);
@@ -144,8 +144,9 @@ $$;
 #    quedan con NULL, por lo que un JOIN interno las ocultaria.
 V_CLI_HC_GENERAL = r"""
 CREATE VIEW public.v_cli_hc_general AS
-SELECT hg.id_hcgeneral AS id_hcgeneral,
+SELECT hg.id_hcgeneral,
        hg.det_hcgeneral AS det_hcgeneral,
+       hg.id_espect,
        hg.activo,
        hg.usu_creacion,
        hg.fec_creacion,

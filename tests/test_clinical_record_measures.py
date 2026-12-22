@@ -18,11 +18,11 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
     def test_catalog_filters_specialty_without_changing_admin_catalog(self):
         engine = create_engine("sqlite://")
         with Session(engine) as db:
-            db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, id_espect integer)"))
-            db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text)"))
+            db.execute(text("CREATE TABLE cli_hc_general (id_hcgeneral integer, det_hcgeneral text, id_espect integer, activo boolean)"))
+            db.execute(text("CREATE TABLE cli_hc_detalle (id_hc_detalle integer, id_hc_general integer, det_hc_general text, activo boolean)"))
             db.execute(text("CREATE TABLE cli_hc_appointment (id_hc_detalle integer, id_tipo_appointment integer)"))
-            db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10), (2, 'Otro', 20)"))
-            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A'), (22, 2, 'Detalle B')"))
+            db.execute(text("INSERT INTO cli_hc_general VALUES (1, 'Visual', 10, 1), (2, 'Otro', 20, 1)"))
+            db.execute(text("INSERT INTO cli_hc_detalle VALUES (11, 1, 'Detalle A', 1), (22, 2, 'Detalle B', 1)"))
             db.execute(text("INSERT INTO cli_hc_appointment VALUES (11, 3), (11, 3), (22, 4)"))
             repo = ClinicalRecordRepository(db)
             self.assertEqual([item["id_hc_detalle"] for item in repo.list_measure_types(10)], [11])
