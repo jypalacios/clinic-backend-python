@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class ClinicalMeasureIn(BaseModel):
@@ -49,8 +49,16 @@ class ClinicalRevisionSystemTypeOut(BaseModel):
 
 class ClinicalEntryCreate(BaseModel):
     motivo_consulta: str = Field(min_length=1, max_length=10000)
-    examen_fisico: str | None = Field(default=None, max_length=20000)
-    diagnostico: str | None = Field(default=None, max_length=20000)
+    enfermedad_actual: str | None = Field(
+        default=None,
+        max_length=20000,
+        validation_alias=AliasChoices("enfermedad_actual", "examen_fisico"),
+    )
+    recomendaciones: str | None = Field(
+        default=None,
+        max_length=20000,
+        validation_alias=AliasChoices("recomendaciones", "diagnostico"),
+    )
     plan: str | None = Field(default=None, max_length=20000)
     formulacion: str | None = Field(default=None, max_length=20000)
     notas: str | None = Field(default=None, max_length=20000)
@@ -105,8 +113,8 @@ class ClinicalEntryOut(BaseModel):
     id_entries_rectifica: int | None
     fec_entrada: datetime
     motivo_consulta: str
-    examen_fisico: str | None
-    diagnostico: str | None
+    enfermedad_actual: str | None
+    recomendaciones: str | None
     plan: str | None
     formulacion: str | None
     notas: str | None

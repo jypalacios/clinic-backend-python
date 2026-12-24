@@ -6,6 +6,12 @@ Las medidas disponibles en las historias clínicas se filtran por la especialida
 
 En la consulta, los antecedentes disponibles se filtran por `v_appointments.id_espect` de la cita seleccionada. Los antecedentes marcados se guardan con la nota mediante `sp_crear_cli_entries_antecedentes` y se leen desde `cli_entries_antecedentes`. Al rectificar se crean registros para la nueva nota, sin modificar los originales. La base de datos debe tener instalado el procedimiento correspondiente.
 
+Las migraciones `20261223_01` y `20261224_01` renombraron las columnas
+`examen_fisico` y `diagnostico` a `enfermedad_actual` y `recomendaciones`,
+respectivamente. El backend y el frontend usan los nombres nuevos; ejecute
+`alembic upgrade head` en las bases existentes para recrear
+`sp_insertar_clinical_entry` con los campos de cita y PIO.
+
 ## Arquitectura general
 
 ┌──────────────┐     HTTP/JSON     ┌────────────────┐     SQLAlchemy     ┌──────────────┐

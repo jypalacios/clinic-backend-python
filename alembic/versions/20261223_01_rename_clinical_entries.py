@@ -403,6 +403,8 @@ CREATE OR REPLACE PROCEDURE public.sp_insertar_clinical_entry(
     IN p_det_izquierdo text DEFAULT NULL,
     IN p_det_derecho text DEFAULT NULL,
     IN p_detalle text DEFAULT NULL,
+    IN p_id_appointments integer DEFAULT NULL,
+    IN p_id_tipo_appointment integer DEFAULT NULL,
     IN p_pio_od double precision DEFAULT NULL::double precision,
     IN p_pio_oi double precision DEFAULT NULL::double precision
 )
@@ -425,9 +427,11 @@ BEGIN
     END IF;
 
     INSERT INTO clinical_entries (id_clinics, id_doctors, id_entries_rectifica, motivo_consulta,
-                                  enfermedad_actual, recomendaciones, plan, formulacion, notas, peso, talle, pio_od, pio_oi)
+                                  enfermedad_actual, recomendaciones, plan, formulacion, notas, peso, talle,
+                                  id_appointments, id_tipo_appointment, pio_od, pio_oi)
     VALUES (p_id_clinics, p_id_doctors, p_id_entries_rectifica, p_motivo_consulta,
-            p_enfermedad_actual, p_recomendaciones, p_plan, p_formulacion, p_notas, p_peso, p_talle, p_pio_od, p_pio_oi)
+            p_enfermedad_actual, p_recomendaciones, p_plan, p_formulacion, p_notas, p_peso, p_talle,
+            p_id_appointments, p_id_tipo_appointment, p_pio_od, p_pio_oi)
     RETURNING id_entries INTO p_id;
 
     IF p_id_hc_detalle IS NOT NULL THEN

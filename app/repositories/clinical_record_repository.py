@@ -153,7 +153,8 @@ class ClinicalRecordRepository:
         rows = self.db.execute(
             text(
                 "SELECT DISTINCT id_entries, id_clinics, id_doctors, id_entries_rectifica, "
-                "fec_entrada, motivo_consulta, examen_fisico, diagnostico_texto AS diagnostico, "
+                "fec_entrada, motivo_consulta, enfermedad_actual, "
+                "recomendaciones_texto AS recomendaciones, "
                 "plan, formulacion, notas, peso, talle, pio_od, pio_oi, "
                 "medico, trim(nom_espect) AS nom_espect "
                 "FROM v_clinical_entries WHERE id_entries = ANY(:ids)"
@@ -300,8 +301,8 @@ class ClinicalRecordRepository:
                 "record": record_id,
                 "doctor": doctor_id,
                 "motivo": data["motivo_consulta"],
-                "examen": data.get("examen_fisico"),
-                "diag": data.get("diagnostico"),
+                "examen": data.get("enfermedad_actual", data.get("examen_fisico")),
+                "diag": data.get("recomendaciones", data.get("diagnostico")),
                 "plan": data.get("plan"),
                 "formulacion": data.get("formulacion"),
                 "notas": data.get("notas"),

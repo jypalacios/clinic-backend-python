@@ -45,8 +45,8 @@ class ClinicalEntry(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     motivo_consulta: Mapped[str] = mapped_column(Text, nullable=False)
-    examen_fisico: Mapped[str | None] = mapped_column(Text)
-    diagnostico: Mapped[str | None] = mapped_column(Text)
+    enfermedad_actual: Mapped[str | None] = mapped_column(Text)
+    recomendaciones: Mapped[str | None] = mapped_column(Text)
     plan: Mapped[str | None] = mapped_column(Text)
     formulacion: Mapped[str | None] = mapped_column(Text)
     notas: Mapped[str | None] = mapped_column(Text)

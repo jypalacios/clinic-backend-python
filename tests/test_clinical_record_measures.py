@@ -97,8 +97,8 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
         with Session(engine) as db:
             db.execute(text(
                 "CREATE TABLE v_clinical_entries (id_entries integer, id_clinics integer, id_doctors integer, "
-                "id_entries_rectifica integer, fec_entrada text, motivo_consulta text, examen_fisico text, "
-                "diagnostico_texto text, plan text, formulacion text, notas text, peso real, talle real, "
+                "id_entries_rectifica integer, fec_entrada text, motivo_consulta text, enfermedad_actual text, "
+                "recomendaciones_texto text, plan text, formulacion text, notas text, peso real, talle real, "
                 "pio_od real, pio_oi real, medico text, nom_espect text, codigo text, id_hc_medida integer)"
             ))
             db.execute(text(
@@ -127,7 +127,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             adapter.execute.side_effect = execute_sqlite
             result = ClinicalRecordRepository(adapter).entries_by_id([1, 2])
             self.assertEqual(len(result), 2)
-            self.assertEqual(result[1]["diagnostico"], "Texto libre")
+            self.assertEqual(result[1]["recomendaciones"], "Texto libre")
             self.assertEqual((result[1]["pio_od"], result[1]["pio_oi"]), (16.5, 17.0))
             self.assertEqual(result[1]["id_appointment"], 7)
             self.assertEqual(result[1]["id_tipo_appointment"], 3)
@@ -142,7 +142,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
             "id_entries": 1, "id_clinics": 2, "id_doctors": 3, "id_entries_rectifica": None,
             "id_appointment": 7, "id_tipo_appointment": 3,
             "fec_entrada": datetime(2026, 1, 1), "motivo_consulta": "Consulta",
-            "examen_fisico": None, "diagnostico": "Texto libre", "plan": None, "formulacion": None,
+            "enfermedad_actual": None, "recomendaciones": "Texto libre", "plan": None, "formulacion": None,
             "notas": None, "peso": None, "talle": None, "medico": "Médico", "nom_espect": "Visual",
         }
         service.repo.entries_by_id.return_value = {1: entry_data}
@@ -157,7 +157,7 @@ class ClinicalRecordMeasureTests(unittest.TestCase):
                                  fec_creacion=datetime(2026, 1, 1), activo=True,
                                  entries=[SimpleNamespace(id_entries=1)])
         output = ClinicalRecordOut.model_validate(service._serialize_record(record, include_entries=True))
-        self.assertEqual(output.entries[0].diagnostico, "Texto libre")
+        self.assertEqual(output.entries[0].recomendaciones, "Texto libre")
         self.assertEqual(output.entries[0].nom_espect, "Visual")
         self.assertEqual(output.entries[0].medidas, [])
         service.repo.entries_by_id.assert_called_once_with([1])
