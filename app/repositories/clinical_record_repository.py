@@ -198,7 +198,9 @@ class ClinicalRecordRepository:
             "FROM public.cli_sub_antecedentes s "
             "JOIN public.cli_antecedentes a ON a.id_cli_antecedente = s.id_cli_antecedente "
             "WHERE s.id_espect = :specialty "
-            "ORDER BY a.det_cli_antecedente, s.det_sub_antecedente, s.id_sub_antecedente"
+            "AND s.activo AND a.activo "
+            "ORDER BY a.secuencia NULLS LAST, s.secuencia NULLS LAST, "
+            "a.det_cli_antecedente, s.det_sub_antecedente, s.id_sub_antecedente"
         ), {"specialty": specialty_id}).mappings()]
 
     def antecedents_by_entry(self, entry_ids: list[int]) -> dict[int, list[dict]]:

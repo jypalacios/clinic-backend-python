@@ -9,7 +9,11 @@ from sqlalchemy.exc import DBAPIError
 from app.api.v1.antecedents import create_item, router, update_item
 from app.core.deps import _has_permission
 from app.repositories.antecedent_repository import AntecedentRepository
-from app.schemas.antecedent_schema import SubAntecedentInput
+from app.schemas.antecedent_schema import (
+    AntecedentInput,
+    SubAntecedentInput,
+    SubAntecedentLevel1Input,
+)
 from app.services.antecedent_service import AntecedentNotFoundError, AntecedentService
 
 
@@ -22,8 +26,8 @@ class AntecedentTests(unittest.TestCase):
         service = AntecedentService(self.db)
         service.save(self.data, 12)
         statement, params = self.db.execute.call_args.args
-        self.assertEqual(str(statement), "CALL public.sp_crear_cli_sub_antecedentes(:antecedent_id, :detail, :specialty_id, :user_id)")
-        self.assertEqual(params, {"antecedent_id": 2, "detail": "Detalle", "specialty_id": 3, "user_id": 12})
+        self.assertEqual(str(statement), "CALL public.sp_crear_cli_sub_antecedentes(:antecedent_id, :detail, :specialty_id, :user_id, :active, :sequence)")
+        self.assertEqual(params, {"antecedent_id": 2, "detail": "Detalle", "specialty_id": 3, "user_id": 12, "active": True, "sequence": None})
         self.db.execute.reset_mock()
         self.db.execute.return_value.first.return_value = (1,)
         service.save(self.data, 12, 21)
@@ -31,9 +35,50 @@ class AntecedentTests(unittest.TestCase):
         self.assertIn("FOR UPDATE", str(lock_statement))
         self.assertEqual(lock_params, {"id": 21})
         statement, params = self.db.execute.call_args_list[1].args
-        self.assertEqual(str(statement), "CALL public.sp_actualizar_cli_sub_antecedentes(:id, :antecedent_id, :detail, :specialty_id, :user_id)")
-        self.assertEqual(params, {"id": 21, "antecedent_id": 2, "detail": "Detalle", "specialty_id": 3, "user_id": 12})
+        self.assertEqual(str(statement), "CALL public.sp_actualizar_cli_sub_antecedentes(:id, :antecedent_id, :detail, :specialty_id, :user_id, :active, :sequence)")
+        self.assertEqual(params, {"id": 21, "antecedent_id": 2, "detail": "Detalle", "specialty_id": 3, "user_id": 12, "active": True, "sequence": None})
         self.assertEqual(self.db.commit.call_count, 2)
+
+    def test_antecedent_and_level1_include_active_and_sequence(self):
+        antecedent = AntecedentInput(
+            det_cli_antecedente="  Patológicos  ",
+            activo=False,
+            secuencia=4,
+        )
+        AntecedentService(self.db).save_antecedent(antecedent, 12)
+        statement, params = self.db.execute.call_args.args
+        self.assertEqual(
+            str(statement),
+            "CALL public.sp_crear_cli_antecedentes(:detail, :user_id, :active, :sequence)",
+        )
+        self.assertEqual(
+            params,
+            {"detail": "Patológicos", "user_id": 12, "active": False, "sequence": 4},
+        )
+
+        level1 = SubAntecedentLevel1Input(
+            id_sub_antecedente=7,
+            det_sub_l1_antecedente="  Detalle nivel 1  ",
+            activo=False,
+            secuencia=9,
+        )
+        self.db.execute.reset_mock()
+        AntecedentService(self.db).save_sub_antecedent_level1(level1, 12)
+        statement, params = self.db.execute.call_args.args
+        self.assertEqual(
+            str(statement),
+            "CALL public.sp_insertar_cli_sub_l1_antecedentes(:sub_antecedent_id, :detail, :user_id, :active, :sequence)",
+        )
+        self.assertEqual(
+            params,
+            {
+                "sub_antecedent_id": 7,
+                "detail": "Detalle nivel 1",
+                "user_id": 12,
+                "active": False,
+                "sequence": 9,
+            },
+        )
 
     def test_missing_update_is_not_reported_as_success(self):
         self.db.execute.return_value.first.return_value = None
@@ -59,12 +104,12 @@ class AntecedentTests(unittest.TestCase):
         self.db.execute.return_value.mappings.return_value = []
         repo = AntecedentRepository(self.db)
         repo.list_antecedents()
-        self.assertIn("public.v_cli_antecedentes", str(self.db.execute.call_args.args[0]))
+        self.assertIn("public.cli_antecedentes", str(self.db.execute.call_args.args[0]))
         repo.list_specialties()
         self.assertIn("public.espect", str(self.db.execute.call_args.args[0]))
         repo.list_sub_antecedents()
         query = str(self.db.execute.call_args.args[0])
-        for name in ("public.cli_sub_antecedentes", "public.v_cli_antecedentes", "public.espect"):
+        for name in ("public.cli_sub_antecedentes", "public.cli_antecedentes", "public.espect"):
             self.assertIn(name, query)
 
     def test_validation_rejects_empty_detail_and_invalid_ids(self):

@@ -125,9 +125,11 @@ tener la extensión instalada, `pg_cron` habilitado en `shared_preload_libraries
 - Requiere las vistas `v_cli_tipo_appointment` y `v_cli_hc_appointment`, las tablas de detalle de historia clínica y los procedimientos `sp_crear_cli_hc_detalle`, `sp_crear_cli_hc_appointment` y `sp_actualizar_cli_hc_appointment` instalados en PostgreSQL. Para actualizar una base existente, ejecutar la sección `Procedimiento sp_crear_cli_hc_detalle` de `02_procedimientos.sql`; no ejecutar el archivo completo, pues contiene llamadas de ejemplo. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`.
 
 ### Antecedentes
-- Management permite consultar categorías y administrar subantecedentes por especialidad.
-- `GET /api/v1/antecedents`, `/specialties` y `/items` requieren `antecedents.view`; `POST /api/v1/antecedents/items` y `PUT /api/v1/antecedents/items/{id}` requieren `antecedents.manage`.
-- PostgreSQL debe tener instalados `v_cli_antecedentes`, las tablas `cli_sub_antecedentes` y `espect`, y los procedimientos `sp_crear_cli_sub_antecedentes` y `sp_actualizar_cli_sub_antecedentes` de los scripts SQL. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`; pueden asignarse a otros roles en Roles y permisos.
+- Management permite crear y modificar antecedentes, subantecedentes y subantecedentes nivel 1.
+- Las categorías y subniveles incluyen `activo` y `secuencia`. Los inactivos se conservan en administración pero no forman parte del catálogo activo de atención clínica.
+- `GET /api/v1/antecedents`, `/specialties`, `/items` y `/level1` requieren `antecedents.view`.
+- `POST /api/v1/antecedents`, `PUT /api/v1/antecedents/{id}`, `POST /api/v1/antecedents/items`, `PUT /api/v1/antecedents/items/{id}`, `POST /api/v1/antecedents/level1` y `PUT /api/v1/antecedents/level1/{id}` requieren `antecedents.manage`.
+- PostgreSQL debe tener aplicada la migración Alembic `20261223_01_rename_clinical_entries`, las tablas `cli_antecedentes`, `cli_sub_antecedentes`, `cli_sub_l1_antecedentes` y `espect`, y los procedimientos correspondientes de creación y actualización. Los permisos se asignan inicialmente al rol `ADMINISTRADOR`; pueden asignarse a otros roles en Roles y permisos.
 
 ### Autenticación
 - login con nombre de usuario y contraseña: `POST /api/v1/auth/login` recibe `{"usuario": "...", "password": "..."}`
